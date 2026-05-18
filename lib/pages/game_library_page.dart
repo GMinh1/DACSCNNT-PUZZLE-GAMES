@@ -16,7 +16,7 @@ class _GameLibraryPageState extends State<GameLibraryPage>
   late AnimationController _gridCtrl;
 
   final List<Map<String, dynamic>> _games = [
-    {'title': 'Sudoku', 'icon': Icons.grid_4x4_rounded},
+    {'title': 'Sudoku', 'icon': Icons.grid_4x4_rounded,},
     {'title': 'Dò mìn', 'icon': Icons.dangerous_rounded},
     {'title': 'Tetris', 'icon': Icons.view_comfy_rounded},
     {'title': '2048', 'icon': Icons.apps_rounded},

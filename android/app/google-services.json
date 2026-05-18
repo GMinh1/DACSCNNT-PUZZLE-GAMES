@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "68427293023",
+    "project_id": "puzzle-game-collection-c8075",
+    "storage_bucket": "puzzle-game-collection-c8075.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:68427293023:android:685290fbfb0e55f25456ea",
+        "android_client_info": {
+          "package_name": "com.example.puzzle_game_collection"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDflihCzpa3eeFmiINXVocPQBeNMhAG3R8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

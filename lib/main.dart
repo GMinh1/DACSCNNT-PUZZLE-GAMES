@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'firebase_options.dart';
 import 'pages/login_page.dart';
 
 // ─────────────────────────────────────────────
 //  Global theme notifier
-//  Dùng ở bất kỳ đâu:
-//    themeNotifier.value = ThemeMode.light;
-//    themeNotifier.value = ThemeMode.dark;
 // ─────────────────────────────────────────────
 final ValueNotifier<ThemeMode> themeNotifier = ValueNotifier(ThemeMode.dark);
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
   runApp(const GameCollectionApp());
 }
 
@@ -19,7 +22,6 @@ class GameCollectionApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Lắng nghe themeNotifier, rebuild MaterialApp khi đổi theme
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: themeNotifier,
       builder: (_, mode, __) {
@@ -27,8 +29,8 @@ class GameCollectionApp extends StatelessWidget {
           title: 'Game Collection',
           debugShowCheckedModeBanner: false,
           themeMode: mode,
-          theme: _buildTheme(Brightness.light), // chế độ sáng
-          darkTheme: _buildTheme(Brightness.dark), // chế độ tối
+          theme: _buildTheme(Brightness.light),
+          darkTheme: _buildTheme(Brightness.dark),
           home: const LoginPage(),
         );
       },
@@ -71,9 +73,8 @@ class GameCollectionApp extends StatelessWidget {
         ),
       ),
       drawerTheme: DrawerThemeData(
-        backgroundColor: isDark
-            ? AppColors.darkSurface
-            : AppColors.lightSurface,
+        backgroundColor:
+            isDark ? AppColors.darkSurface : AppColors.lightSurface,
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.all(Colors.white),
@@ -94,18 +95,15 @@ class GameCollectionApp extends StatelessWidget {
 class AppColors {
   AppColors._();
 
-  // Màu chung
   static const Color accent = Color(0xFFE53935);
   static const Color blue = Color(0xFF29B6F6);
   static const Color green = Color(0xFF43A047);
   static const Color gameTitle = Color(0xFF4B5FE8);
 
-  // Dark mode
   static const Color darkBg = Color(0xFF181824);
   static const Color darkSurface = Color(0xFF23233A);
   static const Color darkCard = Color(0xFFD6D6E0);
 
-  // Light mode
   static const Color lightBg = Color.fromARGB(255, 255, 250, 226);
   static const Color lightSurface = Color.fromARGB(255, 255, 247, 203);
   static const Color lightCard = Color(0xFFE2E2EC);
@@ -120,16 +118,18 @@ class RoundedButton extends StatelessWidget {
   final String label;
   final Color color;
   final Color textColor;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final double? width;
+  final Widget? child;
 
   const RoundedButton({
     super.key,
     required this.label,
     required this.color,
-    required this.onTap,
+    this.onTap,
     this.textColor = Colors.white,
     this.width,
+    this.child,
   });
 
   @override
@@ -148,15 +148,16 @@ class RoundedButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(30),
           ),
         ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            color: textColor,
-            letterSpacing: 0.4,
-          ),
-        ),
+        child: child ??
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: textColor,
+                letterSpacing: 0.4,
+              ),
+            ),
       ),
     );
   }
