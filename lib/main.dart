@@ -1,122 +1,228 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'pages/login_page.dart';
+
+// ─────────────────────────────────────────────
+//  Global theme notifier
+//  Dùng ở bất kỳ đâu:
+//    themeNotifier.value = ThemeMode.light;
+//    themeNotifier.value = ThemeMode.dark;
+// ─────────────────────────────────────────────
+final ValueNotifier<ThemeMode> themeNotifier = ValueNotifier(ThemeMode.dark);
 
 void main() {
-  runApp(const MyApp());
+  runApp(const GameCollectionApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class GameCollectionApp extends StatelessWidget {
+  const GameCollectionApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+    // Lắng nghe themeNotifier, rebuild MaterialApp khi đổi theme
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: themeNotifier,
+      builder: (_, mode, __) {
+        return MaterialApp(
+          title: 'Game Collection',
+          debugShowCheckedModeBanner: false,
+          themeMode: mode,
+          theme: _buildTheme(Brightness.light), // chế độ sáng
+          darkTheme: _buildTheme(Brightness.dark), // chế độ tối
+          home: const LoginPage(),
+        );
+      },
+    );
+  }
+
+  ThemeData _buildTheme(Brightness brightness) {
+    final isDark = brightness == Brightness.dark;
+
+    final textTheme = GoogleFonts.balooBhai2TextTheme(
+      isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme,
+    );
+
+    return ThemeData(
+      useMaterial3: true,
+      brightness: brightness,
+      scaffoldBackgroundColor: isDark ? AppColors.darkBg : AppColors.lightBg,
+      colorScheme: isDark
+          ? const ColorScheme.dark(
+              primary: AppColors.accent,
+              surface: AppColors.darkSurface,
+            )
+          : const ColorScheme.light(
+              primary: AppColors.accent,
+              surface: AppColors.lightSurface,
+            ),
+      textTheme: textTheme,
+      appBarTheme: AppBarTheme(
+        backgroundColor: isDark ? AppColors.darkBg : AppColors.lightBg,
+        elevation: 0,
+        centerTitle: true,
+        titleTextStyle: GoogleFonts.balooBhai2(
+          color: isDark ? Colors.white : AppColors.darkBg,
+          fontSize: 22,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.5,
+        ),
+        iconTheme: IconThemeData(
+          color: isDark ? Colors.white : AppColors.darkBg,
+        ),
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      drawerTheme: DrawerThemeData(
+        backgroundColor: isDark
+            ? AppColors.darkSurface
+            : AppColors.lightSurface,
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.all(Colors.white),
+        trackColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? AppColors.accent
+              : (isDark ? const Color(0xFF3A3A4A) : Colors.black26),
+        ),
+        trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
+      ),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
+// ─────────────────────────────────────────────
+//  Design tokens
+// ─────────────────────────────────────────────
+class AppColors {
+  AppColors._();
 
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
+  // Màu chung
+  static const Color accent = Color(0xFFE53935);
+  static const Color blue = Color(0xFF29B6F6);
+  static const Color green = Color(0xFF43A047);
+  static const Color gameTitle = Color(0xFF4B5FE8);
 
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
+  // Dark mode
+  static const Color darkBg = Color(0xFF181824);
+  static const Color darkSurface = Color(0xFF23233A);
+  static const Color darkCard = Color(0xFFD6D6E0);
 
-  final String title;
-
-  @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  // Light mode
+  static const Color lightBg = Color.fromARGB(255, 255, 250, 226);
+  static const Color lightSurface = Color.fromARGB(255, 255, 247, 203);
+  static const Color lightCard = Color(0xFFE2E2EC);
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+// ─────────────────────────────────────────────
+//  Shared widgets
+// ─────────────────────────────────────────────
 
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
-  }
+/// Nút bo tròn dùng chung
+class RoundedButton extends StatelessWidget {
+  final String label;
+  final Color color;
+  final Color textColor;
+  final VoidCallback onTap;
+  final double? width;
+
+  const RoundedButton({
+    super.key,
+    required this.label,
+    required this.color,
+    required this.onTap,
+    this.textColor = Colors.white,
+    this.width,
+  });
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
+    return SizedBox(
+      width: width ?? double.infinity,
+      height: 52,
+      child: ElevatedButton(
+        onPressed: onTap,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: textColor,
+          elevation: 4,
+          shadowColor: color.withOpacity(0.4),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(30),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: textColor,
+            letterSpacing: 0.4,
+          ),
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+    );
+  }
+}
+
+/// Avatar chữ cái đầu tên user
+class UserAvatar extends StatelessWidget {
+  final String name;
+  const UserAvatar({super.key, required this.name});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        color: const Color(0xFFE0E0E0),
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.2),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
+      alignment: Alignment.center,
+      child: Text(
+        name[0].toUpperCase(),
+        style: const TextStyle(
+          color: AppColors.darkBg,
+          fontWeight: FontWeight.w800,
+          fontSize: 16,
+        ),
+      ),
+    );
+  }
+}
+
+/// Nền gradient — tự đổi theo theme sáng/tối
+class AppGradientBackground extends StatelessWidget {
+  final Widget child;
+  const AppGradientBackground({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: isDark
+              ? const [
+                  Color(0xFF0F0F1E),
+                  Color.fromARGB(255, 58, 58, 90),
+                  Color.fromARGB(255, 65, 65, 110),
+                ]
+              : const [
+                  Color.fromARGB(255, 247, 246, 188),
+                  Color.fromARGB(255, 255, 255, 234),
+                  Color.fromARGB(255, 255, 255, 255),
+                ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: child,
     );
   }
 }
