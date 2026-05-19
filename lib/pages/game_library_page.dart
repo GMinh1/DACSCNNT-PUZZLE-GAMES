@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../main.dart';
 import 'login_page.dart';
 import 'settings_page.dart';
+import 'sudoku_page.dart';
+import '../utils/sudoku_generator.dart';
 
 class GameLibraryPage extends StatefulWidget {
   final String username;
@@ -100,6 +102,18 @@ class _GameLibraryPageState extends State<GameLibraryPage>
                 child: GameCard(
                   title: _games[i]['title'] as String,
                   icon: _games[i]['icon'] as IconData,
+                  onTap: () {
+                    if (_games[i]['title'] == 'Sudoku') {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const SudokuPage(
+                            difficulty: SudokuDifficulty.easy,
+                          ),
+                        ),
+                      );
+                    }
+                  }
                 ),
               ),
             );
@@ -188,7 +202,8 @@ class _GameLibraryPageState extends State<GameLibraryPage>
 class GameCard extends StatefulWidget {
   final String title;
   final IconData icon;
-  const GameCard({super.key, required this.title, required this.icon});
+  final VoidCallback? onTap;
+  const GameCard({super.key, required this.title, required this.icon, this.onTap,});
 
   @override
   State<GameCard> createState() => _GameCardState();
@@ -224,6 +239,7 @@ class _GameCardState extends State<GameCard>
     final cardColor = isDark ? AppColors.darkCard : AppColors.lightCard;
 
     return GestureDetector(
+      onTap: widget.onTap,
       onTapDown: (_) => _pressCtrl.forward(),
       onTapUp: (_) => _pressCtrl.reverse(),
       onTapCancel: () => _pressCtrl.reverse(),
