@@ -18,10 +18,26 @@ class _GameLibraryPageState extends State<GameLibraryPage>
   late AnimationController _gridCtrl;
 
   final List<Map<String, dynamic>> _games = [
-    {'title': 'Sudoku', 'icon': Icons.grid_4x4_rounded,},
-    {'title': 'Dò mìn', 'icon': Icons.dangerous_rounded},
-    {'title': 'Tetris', 'icon': Icons.view_comfy_rounded},
-    {'title': '2048', 'icon': Icons.apps_rounded},
+    {
+      'title': 'Sudoku',
+      'icon': Icons.grid_4x4_rounded,
+      'image': 'assets/images/sudoku.png',
+    },
+    {
+      'title': 'Dò mìn',
+      'icon': Icons.dangerous_rounded,
+      'image': 'assets/images/domin.png',
+    },
+    {
+      'title': 'Tetris',
+      'icon': Icons.view_comfy_rounded,
+      'image': 'assets/images/tetris.png',
+    },
+    {
+      'title': '2048',
+      'icon': Icons.apps_rounded,
+      'image': 'assets/images/2048.png',
+    },
   ];
 
   @override
@@ -84,7 +100,7 @@ class _GameLibraryPageState extends State<GameLibraryPage>
             crossAxisCount: 2,
             crossAxisSpacing: 14,
             mainAxisSpacing: 14,
-            childAspectRatio: 0.9,
+            childAspectRatio: 0.9, // thấp hơn so với 0.9
           ),
           itemBuilder: (_, i) {
             final delay = i * 0.15;
@@ -102,6 +118,7 @@ class _GameLibraryPageState extends State<GameLibraryPage>
                 child: GameCard(
                   title: _games[i]['title'] as String,
                   icon: _games[i]['icon'] as IconData,
+                  image: _games[i]['image'] as String?,
                   onTap: () {
                     if (_games[i]['title'] == 'Sudoku') {
                       Navigator.push(
@@ -113,7 +130,7 @@ class _GameLibraryPageState extends State<GameLibraryPage>
                         ),
                       );
                     }
-                  }
+                  },
                 ),
               ),
             );
@@ -161,9 +178,9 @@ class _GameLibraryPageState extends State<GameLibraryPage>
               title: Text('Settings', style: TextStyle(color: textColor)),
               onTap: () {
                 Navigator.pop(context);
-                Navigator.of(
-                  context,
-                ).push(MaterialPageRoute(builder: (_) => const SettingsPage()));
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const SettingsPage()),
+                );
               },
             ),
 
@@ -202,8 +219,16 @@ class _GameLibraryPageState extends State<GameLibraryPage>
 class GameCard extends StatefulWidget {
   final String title;
   final IconData icon;
+  final String? image;
   final VoidCallback? onTap;
-  const GameCard({super.key, required this.title, required this.icon, this.onTap,});
+
+  const GameCard({
+    super.key,
+    required this.title,
+    required this.icon,
+    this.image,
+    this.onTap,
+  });
 
   @override
   State<GameCard> createState() => _GameCardState();
@@ -257,47 +282,64 @@ class _GameCardState extends State<GameCard>
               ),
             ],
           ),
-          child: Stack(
-            children: [
-              // ── Decorative background icon ──
-              Positioned(
-                bottom: -10,
-                right: -10,
-                child: Icon(
-                  widget.icon,
-                  size: 90,
-                  color: Colors.black.withOpacity(0.06),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.title,
-                      style: const TextStyle(
-                        color: AppColors.gameTitle,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        decoration: TextDecoration.underline,
-                        decorationColor: AppColors.gameTitle,
-                      ),
-                    ),
-                    const Spacer(),
-                    Icon(
-                      widget.icon,
-                      size: 38,
-                      color: AppColors.gameTitle.withOpacity(0.55),
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                ),
-              ),
-            ],
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: widget.image != null
+                // ── Có ảnh: hiện ảnh full card, không có text ──
+                ? Image.asset(
+                    widget.image!,
+                    width: double.infinity,
+                    height: double.infinity,
+                    fit: BoxFit.cover,
+                    // Nếu ảnh lỗi thì fallback về icon
+                    errorBuilder: (_, __, ___) => _buildIconFallback(),
+                  )
+                // ── Không có ảnh: hiện icon + text như cũ ──
+                : _buildIconFallback(),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildIconFallback() {
+    return Stack(
+      children: [
+        Positioned(
+          bottom: -10,
+          right: -10,
+          child: Icon(
+            widget.icon,
+            size: 90,
+            color: Colors.black.withOpacity(0.06),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                widget.title,
+                style: const TextStyle(
+                  color: AppColors.gameTitle,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  decoration: TextDecoration.underline,
+                  decorationColor: AppColors.gameTitle,
+                ),
+              ),
+              const Spacer(),
+              Icon(
+                widget.icon,
+                size: 38,
+                color: AppColors.gameTitle.withOpacity(0.55),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

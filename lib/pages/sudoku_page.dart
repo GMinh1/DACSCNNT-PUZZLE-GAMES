@@ -38,6 +38,7 @@ class _SudokuPageState extends State<SudokuPage>
   bool _isPaused = false;
 
   Timer _timer = Timer(Duration.zero, () {});
+  final FocusNode _focusNode = FocusNode();
   late SudokuDifficulty _difficulty;
 
   late AnimationController _winController;
@@ -58,6 +59,7 @@ class _SudokuPageState extends State<SudokuPage>
   @override
   void dispose() {
     _timer.cancel();
+    _focusNode.dispose();
     _winController.dispose();
     super.dispose();
   }
@@ -197,7 +199,7 @@ Widget build(BuildContext context) {
   final isDark = Theme.of(context).brightness == Brightness.dark;
 
   return KeyboardListener(
-    focusNode: FocusNode(),
+    focusNode: _focusNode,
     autofocus: true,
 onKeyEvent: (event) {
   if (event is KeyDownEvent) {
