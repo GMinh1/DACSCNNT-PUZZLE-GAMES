@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 class AuthService {
   static final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -24,6 +25,18 @@ class AuthService {
       // Cập nhật tên hiển thị
       await credential.user?.updateDisplayName(displayName.trim());
       await credential.user?.reload();
+
+      if(credential.user != null) {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(credential.user!.uid)
+            .set({
+              'username': displayName.trim(),
+              'email': email.trim(),
+              'totalScore': 0,
+              'createdAt': FieldValue.serverTimestamp(),
+            });
+      }
 
       return AuthResult(user: _auth.currentUser);
     } on FirebaseAuthException catch (e) {

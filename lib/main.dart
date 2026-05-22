@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'firebase_options.dart';
 import 'pages/login_page.dart';
+import 'pages/start_page.dart';
 
 // ─────────────────────────────────────────────
 //  Global theme notifier
@@ -31,7 +33,26 @@ class GameCollectionApp extends StatelessWidget {
           themeMode: mode,
           theme: _buildTheme(Brightness.light),
           darkTheme: _buildTheme(Brightness.dark),
-          home: const LoginPage(),
+          home: StreamBuilder<User?>(
+            stream: FirebaseAuth.instance.authStateChanges(),
+            builder: (context, snapshot) {
+              // Đang kiểm tra trạng thái đăng nhập
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Scaffold(
+                  body: Center(child: CircularProgressIndicator()),
+                );
+              }
+              // Đã đăng nhập → vào thẳng StartPage
+              if (snapshot.hasData && snapshot.data != null) {
+                final username = snapshot.data!.displayName ??
+                    snapshot.data!.email?.split('@').first ??
+                    'User';
+                return StartPage(username: username);
+              }
+              // Chưa đăng nhập → LoginPage
+              return const LoginPage();
+            },
+          ),
         );
       },
     );
