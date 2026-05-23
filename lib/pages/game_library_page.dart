@@ -6,6 +6,7 @@ import 'login_page.dart';
 import 'settings_page.dart';
 import 'sudoku_page.dart';
 import '../utils/sudoku_generator.dart';
+import 'achievements_page.dart';
 
 class GameLibraryPage extends StatefulWidget {
   final String username;
@@ -242,6 +243,16 @@ class _GameLibraryPageState extends State<GameLibraryPage>
                 Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const SettingsPage()),
                 );
+              },
+            ),
+
+            ListTile(
+              leading: const Icon(Icons.emoji_events_rounded, color: Colors.amber),
+              title: Text('Thành tựu', style: TextStyle(color: textColor)),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const AchievementsPage()));
               },
             ),
 

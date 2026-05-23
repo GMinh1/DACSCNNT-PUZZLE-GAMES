@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../main.dart';
 import '../utils/sudoku_generator.dart';
-import 'package:flutter/services.dart';
+import '../services/achievement_service.dart';
 
 class SudokuPage extends StatefulWidget {
   final SudokuDifficulty difficulty;
@@ -20,11 +21,11 @@ class SudokuPage extends StatefulWidget {
 
 class _SudokuPageState extends State<SudokuPage>
     with SingleTickerProviderStateMixin {
-  late List<List<int>> _puzzle;
-  late List<List<int>> _solution;
-  late List<List<int>> _board;
-  late List<List<bool>> _isFixed;
-  late List<List<bool>> _isWrong;
+  List<List<int>> _puzzle = List.generate(9, (_) => List.filled(9, 0));
+  List<List<int>> _solution = List.generate(9, (_) => List.filled(9, 0));
+  List<List<int>> _board = List.generate(9, (_) => List.filled(9, 0));
+  List<List<bool>> _isFixed = List.generate(9, (_) => List.filled(9, false));
+  List<List<bool>> _isWrong = List.generate(9, (_) => List.filled(9, false));
 
   int _selectedRow = -1;
   int _selectedCol = -1;
@@ -36,6 +37,9 @@ class _SudokuPageState extends State<SudokuPage>
   bool _isGameOver = false;
   bool _isWon = false;
   bool _isPaused = false;
+  bool _isLoading = true;
+
+  String? _savedGameId;
 
   Timer _timer = Timer(Duration.zero, () {});
   final FocusNode _focusNode = FocusNode();
@@ -53,7 +57,7 @@ class _SudokuPageState extends State<SudokuPage>
       duration: const Duration(milliseconds: 600),
     );
     _winAnim = CurvedAnimation(parent: _winController, curve: Curves.elasticOut);
-    _startNewGame();
+    _checkSavedGame();
   }
 
   @override
@@ -64,6 +68,181 @@ class _SudokuPageState extends State<SudokuPage>
     super.dispose();
   }
 
+  // ── Kiểm tra ván chơi đã lưu ─────────────────────────────────────────────
+  Future<void> _checkSavedGame() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) { _startNewGame(); return; }
+
+    try {
+      final query = await FirebaseFirestore.instance
+          .collection('saved_games')
+          .where('userId', isEqualTo: user.uid)
+          .where('gameId', isEqualTo: 'sudoku')
+          .orderBy('savedAt', descending: true)
+          .limit(1)
+          .get();
+
+      if (query.docs.isNotEmpty && mounted) {
+        final doc = query.docs.first;
+        setState(() => _isLoading = false);
+        _showContinueDialog(doc.id, doc.data());
+      } else {
+        _startNewGame();
+      }
+    } catch (e) {
+      debugPrint('Lỗi kiểm tra saved game: $e');
+      _startNewGame();
+    }
+  }
+
+  // ── Dialog tiếp tục ───────────────────────────────────────────────────────
+  void _showContinueDialog(String docId, Map<String, dynamic> data) {
+    final difficulty = SudokuDifficulty.values[data['level'] as int? ?? 0];
+    final diffLabel = switch (difficulty) {
+      SudokuDifficulty.easy => 'Dễ',
+      SudokuDifficulty.medium => 'Trung bình',
+      SudokuDifficulty.hard => 'Khó',
+    };
+    final savedTime = data['timeSeconds'] as int? ?? 0;
+    final m = savedTime ~/ 60;
+    final s = savedTime % 60;
+    final timeStr = '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        title: const Text('Tiếp tục ván cũ?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Bạn có một ván chơi chưa hoàn thành:'),
+            const SizedBox(height: 12),
+            _InfoRow(label: 'Độ khó', value: diffLabel),
+            _InfoRow(label: 'Thời gian', value: timeStr),
+            _InfoRow(label: 'Lỗi', value: '${data['mistakes'] ?? 0}'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              _deleteSavedGame(docId);
+              _startNewGame();
+            },
+            child: const Text('Ván mới', style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              _loadSavedGame(docId, data);
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.blue),
+            child: const Text('Tiếp tục', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── Load ván đã lưu ───────────────────────────────────────────────────────
+  void _loadSavedGame(String docId, Map<String, dynamic> data) {
+    _savedGameId = docId;
+    _difficulty = SudokuDifficulty.values[data['level'] as int? ?? 0];
+
+    final puzzleFlat = (data['puzzle'] as List).map((e) => e as int).toList();
+    final solutionFlat = (data['solution'] as List).map((e) => e as int).toList();
+    final boardFlat = (data['board'] as List).map((e) => e as int).toList();
+
+    _puzzle = List.generate(9, (r) => puzzleFlat.sublist(r * 9, r * 9 + 9));
+    _solution = List.generate(9, (r) => solutionFlat.sublist(r * 9, r * 9 + 9));
+    _board = List.generate(9, (r) => boardFlat.sublist(r * 9, r * 9 + 9));
+
+    _isFixed = List.generate(9, (r) => List.generate(9, (c) => _puzzle[r][c] != 0));
+    _isWrong = List.generate(9, (_) => List.filled(9, false));
+
+    _hintsLeft = data['hintsLeft'] as int? ?? 3;
+    _mistakes = data['mistakes'] as int? ?? 0;
+    _timeSeconds = data['timeSeconds'] as int? ?? 0;
+    _isGameOver = false;
+    _isWon = false;
+    _isPaused = false;
+    _selectedRow = -1;
+    _selectedCol = -1;
+    _selectedNum = 0;
+
+    _winController.reset();
+    setState(() {});
+    _startTimer();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _focusNode.requestFocus();
+    });
+  }
+
+  // ── Lưu ván chơi ──────────────────────────────────────────────────────────
+  Future<void> _saveGame() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    _timer.cancel();
+
+    final puzzleFlat = _puzzle.expand((row) => row).toList();
+    final solutionFlat = _solution.expand((row) => row).toList();
+    final boardFlat = _board.expand((row) => row).toList();
+
+    final gameData = {
+      'userId': user.uid,
+      'gameId': 'sudoku',
+      'level': _difficulty.index,
+      'puzzle': puzzleFlat,
+      'solution': solutionFlat,
+      'board': boardFlat,
+      'hintsLeft': _hintsLeft,
+      'mistakes': _mistakes,
+      'timeSeconds': _timeSeconds,
+      'savedAt': FieldValue.serverTimestamp(),
+    };
+
+    try {
+      if (_savedGameId != null) {
+        await FirebaseFirestore.instance
+            .collection('saved_games')
+            .doc(_savedGameId)
+            .update(gameData);
+      } else {
+        final doc = await FirebaseFirestore.instance
+            .collection('saved_games')
+            .add(gameData);
+        _savedGameId = doc.id;
+      }
+      if (mounted) _showSnack('Đã lưu tiến độ!');
+    } catch (e) {
+      debugPrint('Lỗi lưu game: $e');
+      if (mounted) _showSnack('Lưu thất bại!');
+    }
+  }
+
+  Future<void> _deleteSavedGame(String? docId) async {
+    if (docId == null) return;
+    try {
+      await FirebaseFirestore.instance
+          .collection('saved_games')
+          .doc(docId)
+          .delete();
+      _savedGameId = null;
+    } catch (e) {
+      debugPrint('Lỗi xóa saved game: $e');
+    }
+  }
+
+  Future<void> _saveAndExit() async {
+    await _saveGame();
+    if (mounted) Navigator.pop(context);
+  }
+
+  // ── Khởi tạo game mới ─────────────────────────────────────────────────────
   void _startNewGame() {
     _timer.cancel();
     final result = SudokuGenerator.generate(_difficulty);
@@ -82,9 +261,16 @@ class _SudokuPageState extends State<SudokuPage>
     _isGameOver = false;
     _isWon = false;
     _isPaused = false;
+    _isLoading = false;
+    _savedGameId = null;
 
     _winController.reset();
+    setState(() {});
     _startTimer();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _focusNode.requestFocus();
+    });
   }
 
   void _startTimer() {
@@ -93,6 +279,30 @@ class _SudokuPageState extends State<SudokuPage>
         setState(() => _timeSeconds++);
       }
     });
+  }
+
+  void _handleKeyEvent(KeyEvent event) {
+    if (event is! KeyDownEvent) return;
+    final key = event.logicalKey;
+    final numMap = {
+      LogicalKeyboardKey.digit1: 1, LogicalKeyboardKey.digit2: 2,
+      LogicalKeyboardKey.digit3: 3, LogicalKeyboardKey.digit4: 4,
+      LogicalKeyboardKey.digit5: 5, LogicalKeyboardKey.digit6: 6,
+      LogicalKeyboardKey.digit7: 7, LogicalKeyboardKey.digit8: 8,
+      LogicalKeyboardKey.digit9: 9, LogicalKeyboardKey.numpad1: 1,
+      LogicalKeyboardKey.numpad2: 2, LogicalKeyboardKey.numpad3: 3,
+      LogicalKeyboardKey.numpad4: 4, LogicalKeyboardKey.numpad5: 5,
+      LogicalKeyboardKey.numpad6: 6, LogicalKeyboardKey.numpad7: 7,
+      LogicalKeyboardKey.numpad8: 8, LogicalKeyboardKey.numpad9: 9,
+    };
+
+    if (numMap.containsKey(key)) {
+      setState(() => _selectedNum = numMap[key]!);
+      _inputNumber(numMap[key]!);
+    } else if (key == LogicalKeyboardKey.delete ||
+               key == LogicalKeyboardKey.backspace) {
+      _inputNumber(0);
+    }
   }
 
   void _inputNumber(int num) {
@@ -135,24 +345,30 @@ class _SudokuPageState extends State<SudokuPage>
     _isWon = true;
     _timer.cancel();
     _winController.forward();
+    _deleteSavedGame(_savedGameId);
     _saveScore();
   }
 
   void _triggerGameOver() {
     setState(() => _isGameOver = true);
     _timer.cancel();
+    _deleteSavedGame(_savedGameId);
   }
 
+  // ── Lưu điểm + kiểm tra thành tựu ────────────────────────────────────────
   Future<void> _saveScore() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
+
     final score = SudokuGenerator.calculateScore(
       difficulty: _difficulty,
       timeSeconds: _timeSeconds,
       hintsUsed: 3 - _hintsLeft,
       mistakes: _mistakes,
     );
+
     try {
+      // 1. Lưu điểm
       await FirebaseFirestore.instance.collection('scores').add({
         'userId': user.uid,
         'gameId': 'sudoku',
@@ -163,11 +379,60 @@ class _SudokuPageState extends State<SudokuPage>
         'hintsUsed': 3 - _hintsLeft,
         'createdAt': FieldValue.serverTimestamp(),
       });
-      await FirebaseFirestore.instance.collection('users').doc(user.uid)
+
+      // 2. Cập nhật tổng điểm
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
           .update({'totalScore': FieldValue.increment(score)});
+
+      // 3. Lấy tổng điểm mới nhất
+      final userDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get();
+      final totalScore = userDoc.data()?['totalScore'] as int? ?? 0;
+
+      // 4. Kiểm tra thành tựu
+      final newAchievements = await AchievementService.checkAndUnlock(
+        hintsUsed: 3 - _hintsLeft,
+        mistakes: _mistakes,
+        timeSeconds: _timeSeconds,
+        difficulty: _difficulty.index,
+        totalScore: totalScore,
+      );
+
+      // 5. Hiện popup nếu có thành tựu mới
+      if (mounted && newAchievements.isNotEmpty) {
+        _showAchievementPopup(newAchievements);
+      }
     } catch (e) {
       debugPrint('Lỗi lưu điểm: $e');
     }
+  }
+
+  void _showAchievementPopup(List<AchievementDef> achievements) {
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('🏆 Thành tựu mới!'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: achievements.map((a) => ListTile(
+            leading: Text(a.icon, style: const TextStyle(fontSize: 28)),
+            title: Text(a.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(a.description),
+          )).toList(),
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.amber),
+            child: const Text('Tuyệt vời!', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
   }
 
   String get _formattedTime {
@@ -195,79 +460,54 @@ class _SudokuPageState extends State<SudokuPage>
   };
 
   @override
-Widget build(BuildContext context) {
-  final isDark = Theme.of(context).brightness == Brightness.dark;
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-  return KeyboardListener(
-    focusNode: _focusNode,
-    autofocus: true,
-onKeyEvent: (event) {
-  if (event is KeyDownEvent) {
-    final key = event.logicalKey;
-    final numMap = {
-      LogicalKeyboardKey.digit1: 1,
-      LogicalKeyboardKey.digit2: 2,
-      LogicalKeyboardKey.digit3: 3,
-      LogicalKeyboardKey.digit4: 4,
-      LogicalKeyboardKey.digit5: 5,
-      LogicalKeyboardKey.digit6: 6,
-      LogicalKeyboardKey.digit7: 7,
-      LogicalKeyboardKey.digit8: 8,
-      LogicalKeyboardKey.digit9: 9,
-      LogicalKeyboardKey.numpad1: 1,
-      LogicalKeyboardKey.numpad2: 2,
-      LogicalKeyboardKey.numpad3: 3,
-      LogicalKeyboardKey.numpad4: 4,
-      LogicalKeyboardKey.numpad5: 5,
-      LogicalKeyboardKey.numpad6: 6,
-      LogicalKeyboardKey.numpad7: 7,
-      LogicalKeyboardKey.numpad8: 8,
-      LogicalKeyboardKey.numpad9: 9,
-    };
-
-    if (numMap.containsKey(key)) {
-      _inputNumber(numMap[key]!);
-    } else if (key == LogicalKeyboardKey.delete ||
-               key == LogicalKeyboardKey.backspace) {
-      _inputNumber(0);
+    if (_isLoading) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
     }
-  }
-},
-    child: Scaffold(
-      body: AppGradientBackground(
-        child: SafeArea(
-          child: Stack(
-            children: [
-              Column(
-                children: [
-                  _buildTopBar(isDark),
-                  _buildStatsRow(isDark),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        children: [
-                          _buildBoard(isDark),
-                          const SizedBox(height: 14),
-                          _buildNumberPad(isDark),
-                          const SizedBox(height: 14),
-                          _buildActionButtons(isDark),
-                          const SizedBox(height: 16),
-                        ],
+
+    return KeyboardListener(
+      focusNode: _focusNode,
+      autofocus: true,
+      onKeyEvent: _handleKeyEvent,
+      child: Scaffold(
+        body: AppGradientBackground(
+          child: SafeArea(
+            child: Stack(
+              children: [
+                Column(
+                  children: [
+                    _buildTopBar(isDark),
+                    _buildStatsRow(isDark),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          children: [
+                            _buildBoard(isDark),
+                            const SizedBox(height: 14),
+                            _buildNumberPad(isDark),
+                            const SizedBox(height: 14),
+                            _buildActionButtons(isDark),
+                            const SizedBox(height: 16),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              if (_isGameOver) _buildGameOverOverlay(),
-              if (_isWon) _buildWinOverlay(),
-            ],
+                  ],
+                ),
+                if (_isGameOver) _buildGameOverOverlay(),
+                if (_isWon) _buildWinOverlay(),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
-}
+    );
+  }
 
   Widget _buildTopBar(bool isDark) {
     final color = isDark ? Colors.white : AppColors.darkBg;
@@ -277,7 +517,7 @@ onKeyEvent: (event) {
         children: [
           IconButton(
             icon: Icon(Icons.arrow_back_ios_new_rounded, color: color, size: 20),
-            onPressed: () => Navigator.pop(context),
+            onPressed: _showExitDialog,
           ),
           Expanded(
             child: Text('Sudoku',
@@ -295,6 +535,39 @@ onKeyEvent: (event) {
         ],
       ),
     );
+  }
+
+  void _showExitDialog() {
+    if (_isGameOver || _isWon) { Navigator.pop(context); return; }
+    setState(() => _isPaused = true);
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Thoát game?'),
+        content: const Text('Bạn muốn lưu tiến độ trước khi thoát không?'),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              Navigator.pop(context);
+            },
+            child: const Text('Không lưu', style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton.icon(
+            onPressed: () {
+              Navigator.pop(context);
+              _saveAndExit();
+            },
+            icon: const Icon(Icons.save_rounded, size: 16),
+            label: const Text('Lưu & Thoát'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.blue,
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    ).then((_) => setState(() => _isPaused = false));
   }
 
   Widget _buildStatsRow(bool isDark) {
@@ -320,8 +593,7 @@ onKeyEvent: (event) {
           final size = constraints.maxWidth < 460 ? constraints.maxWidth : 460.0;
           return Center(
             child: SizedBox(
-              width: size,
-              height: size,
+              width: size, height: size,
               child: Container(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
@@ -370,6 +642,7 @@ onKeyEvent: (event) {
     return GestureDetector(
       onTap: () {
         if (_isPaused || _isGameOver || _isWon) return;
+        _focusNode.requestFocus();
         setState(() { _selectedRow = row; _selectedCol = col; _selectedNum = _board[row][col]; });
       },
       child: Container(
@@ -411,7 +684,11 @@ onKeyEvent: (event) {
             label: '$num',
             isDark: isDark,
             isSelected: _selectedNum == num,
-            onTap: () { setState(() => _selectedNum = num); _inputNumber(num); },
+            onTap: () {
+              _focusNode.requestFocus();
+              setState(() => _selectedNum = num);
+              _inputNumber(num);
+            },
           )),
         ],
       ),
@@ -429,13 +706,20 @@ onKeyEvent: (event) {
             color: Colors.amber, isDark: isDark,
             onTap: _hintsLeft > 0 ? _useHint : null,
           )),
-          const SizedBox(width: 12),
+          const SizedBox(width: 8),
+          Expanded(child: _ActionButton(
+            icon: Icons.save_rounded,
+            label: 'Lưu & Thoát',
+            color: AppColors.green, isDark: isDark,
+            onTap: _saveAndExit,
+          )),
+          const SizedBox(width: 8),
           Expanded(child: _ActionButton(
             icon: Icons.refresh_rounded, label: 'Ván mới',
             color: AppColors.blue, isDark: isDark,
             onTap: _showNewGameDialog,
           )),
-          const SizedBox(width: 12),
+          const SizedBox(width: 8),
           Expanded(child: _ActionButton(
             icon: Icons.tune_rounded, label: 'Độ khó',
             color: _difficultyColor, isDark: isDark,
@@ -455,7 +739,11 @@ onKeyEvent: (event) {
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Huỷ')),
           TextButton(
-            onPressed: () { Navigator.pop(context); setState(() => _startNewGame()); },
+            onPressed: () {
+              Navigator.pop(context);
+              _deleteSavedGame(_savedGameId);
+              setState(() => _startNewGame());
+            },
             child: const Text('Xác nhận'),
           ),
         ],
@@ -486,6 +774,7 @@ onKeyEvent: (event) {
               trailing: _difficulty == d ? Icon(Icons.check_rounded, color: color) : null,
               onTap: () {
                 Navigator.pop(context);
+                _deleteSavedGame(_savedGameId);
                 setState(() { _difficulty = d; _startNewGame(); });
               },
             );
@@ -587,6 +876,25 @@ onKeyEvent: (event) {
 }
 
 // ── Widget phụ ────────────────────────────────────────────────────────────────
+
+class _InfoRow extends StatelessWidget {
+  final String label;
+  final String value;
+  const _InfoRow({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Text('$label: ', style: const TextStyle(fontWeight: FontWeight.w600)),
+          Text(value),
+        ],
+      ),
+    );
+  }
+}
 
 class _StatChip extends StatelessWidget {
   final IconData icon;
