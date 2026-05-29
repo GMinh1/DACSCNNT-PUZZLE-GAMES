@@ -6,6 +6,7 @@ import 'login_page.dart';
 import 'settings_page.dart';
 import 'sudoku_page.dart';
 import 'minesweeper_page.dart';
+import 'game_2048_page.dart';
 import '../utils/sudoku_generator.dart';
 import 'achievements_page.dart';
 
@@ -82,6 +83,15 @@ class _GameLibraryPageState extends State<GameLibraryPage>
             builder: (_) => const MinesweeperPage(),
           ),
         );
+
+        case 'game_2048':
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const Game2048Page()
+          ),
+        );
+        break;
       // Thêm các game khác ở đây khi code xong
       // case 'minesweeper':
       //   Navigator.push(context, MaterialPageRoute(builder: (_) => MinesweeperPage()));
