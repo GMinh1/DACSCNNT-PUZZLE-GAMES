@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../main.dart';
+import '../services/audio_service.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -26,6 +27,10 @@ class _SettingsPageState extends State<SettingsPage>
       vsync: this,
       duration: const Duration(milliseconds: 600),
     )..forward();
+
+    // ── Lấy giá trị âm lượng & trạng thái music từ AudioService ──
+    _volume = AudioService.instance.bgmVolume;
+    _music  = AudioService.instance.bgmEnabled;
   }
 
   @override
@@ -35,9 +40,8 @@ class _SettingsPageState extends State<SettingsPage>
   }
 
   void _toggleDarkMode(bool value) {
-    // Cập nhật themeNotifier → toàn app đổi theme ngay lập tức
     themeNotifier.value = value ? ThemeMode.dark : ThemeMode.light;
-    setState(() {}); // rebuild để toggle hiển thị đúng
+    setState(() {});
   }
 
   @override
@@ -88,16 +92,21 @@ class _SettingsPageState extends State<SettingsPage>
                         value: _volume,
                         min: 0,
                         max: 1,
-                        onChanged: (v) => setState(() => _volume = v),
+                        onChanged: (v) {
+                          setState(() => _volume = v);
+                          // ── Áp dụng ngay vào AudioService ──
+                          AudioService.instance.setBgmVolume(v);
+                          AudioService.instance.setSfxVolume(v);
+                        },
                       ),
                     ),
                   ],
                 ),
               ),
 
-              SizedBox(height: 10),
+              const SizedBox(height: 10),
               Divider(color: dividerColor, height: 1),
-              SizedBox(height: 10),
+              const SizedBox(height: 10),
 
               // ── Music ──
               _FadeSlide(
@@ -107,7 +116,11 @@ class _SettingsPageState extends State<SettingsPage>
                   label: 'Music',
                   labelColor: labelColor,
                   value: _music,
-                  onChanged: (v) => setState(() => _music = v),
+                  onChanged: (v) {
+                    setState(() => _music = v);
+                    // ── Bật/tắt nhạc nền qua AudioService ──
+                    AudioService.instance.toggleBgm();
+                  },
                 ),
               ),
 
@@ -121,7 +134,7 @@ class _SettingsPageState extends State<SettingsPage>
                   label: 'Dark mode',
                   labelColor: labelColor,
                   value: _darkMode,
-                  onChanged: _toggleDarkMode, // ← nối vào themeNotifier
+                  onChanged: _toggleDarkMode,
                 ),
               ),
 

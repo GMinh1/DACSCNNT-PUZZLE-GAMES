@@ -7,8 +7,10 @@ import 'settings_page.dart';
 import 'sudoku_page.dart';
 import 'minesweeper_page.dart';
 import 'game_2048_page.dart';
+import 'tetris_page.dart';
 import '../utils/sudoku_generator.dart';
 import 'achievements_page.dart';
+import '../services/audio_service.dart';
 
 class GameLibraryPage extends StatefulWidget {
   final String username;
@@ -22,20 +24,25 @@ class _GameLibraryPageState extends State<GameLibraryPage>
     with SingleTickerProviderStateMixin {
   late AnimationController _gridCtrl;
 
-  // Map gameId → icon (vì Firestore không lưu được IconData)
   static const Map<String, IconData> _gameIcons = {
-    'sudoku': Icons.grid_4x4_rounded,
+    'sudoku':      Icons.grid_4x4_rounded,
     'minesweeper': Icons.dangerous_rounded,
-    'tetris': Icons.view_comfy_rounded,
-    'game_2048': Icons.apps_rounded,
+    'tetris':      Icons.view_comfy_rounded,
+    'game_2048':   Icons.apps_rounded,
   };
 
-  // Map gameId → ảnh thumbnail
   static const Map<String, String> _gameImages = {
-    'sudoku': 'assets/images/sudoku.png',
+    'sudoku':      'assets/images/sudoku.png',
     'minesweeper': 'assets/images/domin.png',
-    'tetris': 'assets/images/tetris.png',
-    'game_2048': 'assets/images/2048.png',
+    'tetris':      'assets/images/tetris.png',
+    'game_2048':   'assets/images/2048.png',
+  };
+
+  static const Map<String, BgmTrack> _gameBgm = {
+    'sudoku':      BgmTrack.sudoku,
+    'minesweeper': BgmTrack.minesweeper,
+    'tetris':      BgmTrack.tetris,
+    'game_2048':   BgmTrack.game2048,
   };
 
   @override
@@ -45,6 +52,11 @@ class _GameLibraryPageState extends State<GameLibraryPage>
       vsync: this,
       duration: const Duration(milliseconds: 700),
     )..forward();
+
+    // Phát nhạc menu khi vào sảnh (bao gồm cả lúc quay về từ game)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      AudioService.instance.playBgm(BgmTrack.menu);
+    });
   }
 
   @override
@@ -53,8 +65,8 @@ class _GameLibraryPageState extends State<GameLibraryPage>
     super.dispose();
   }
 
-  // Điều hướng đến game tương ứng
-  void _navigateToGame(Map<String, dynamic> game) {
+  // ── Điều hướng đến game ───────────────────────────────────────────────────
+  Future<void> _navigateToGame(Map<String, dynamic> game) async {
     final gameId = game['gameId'] as String? ?? '';
     if (!(game['isActive'] as bool? ?? false)) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -66,36 +78,20 @@ class _GameLibraryPageState extends State<GameLibraryPage>
       return;
     }
 
+    Widget? page;
     switch (gameId) {
       case 'sudoku':
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => const SudokuPage(difficulty: SudokuDifficulty.easy),
-          ),
-        );
+        page = const SudokuPage(difficulty: SudokuDifficulty.easy);
         break;
-
-        case 'minesweeper':
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => const MinesweeperPage(),
-          ),
-        );
-
-        case 'game_2048':
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => const Game2048Page()
-          ),
-        );
+      case 'minesweeper':
+        page = const MinesweeperPage();
         break;
-      // Thêm các game khác ở đây khi code xong
-      // case 'minesweeper':
-      //   Navigator.push(context, MaterialPageRoute(builder: (_) => MinesweeperPage()));
-      //   break;
+      case 'game_2048':
+        page = const Game2048Page();
+        break;
+      case 'tetris':
+        page = const TetrisPage();
+        break;
       default:
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -103,10 +99,33 @@ class _GameLibraryPageState extends State<GameLibraryPage>
             duration: const Duration(seconds: 1),
           ),
         );
+        return;
+    }
+
+    // Phát nhạc game trước khi navigate
+    final gameBgm = _gameBgm[gameId];
+    if (gameBgm != null) {
+      await AudioService.instance.playBgm(gameBgm);
+    } else {
+      await AudioService.instance.stopBgm();
+    }
+
+    if (!mounted) return;
+
+    // Khi quay về → phát lại nhạc menu
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => page!),
+    );
+
+    // Phát lại nhạc menu sau khi back về
+    if (mounted) {
+      await AudioService.instance.playBgm(BgmTrack.menu);
     }
   }
 
   Future<void> _logout() async {
+    await AudioService.instance.stopBgm();
     await FirebaseAuth.instance.signOut();
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
@@ -158,26 +177,21 @@ class _GameLibraryPageState extends State<GameLibraryPage>
             .orderBy('title')
             .snapshots(),
         builder: (context, snapshot) {
-          // ── Đang tải ──
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
           }
-
-          // ── Lỗi ──
           if (snapshot.hasError) {
             return Center(
               child: Text('Lỗi tải danh sách game: ${snapshot.error}'),
             );
           }
-
-          // ── Không có game nào ──
           if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
             return const Center(child: Text('Chưa có game nào!'));
           }
 
-          final games = snapshot.data!.docs.map((doc) {
-            return doc.data() as Map<String, dynamic>;
-          }).toList();
+          final games = snapshot.data!.docs
+              .map((doc) => doc.data() as Map<String, dynamic>)
+              .toList();
 
           return Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -198,7 +212,6 @@ class _GameLibraryPageState extends State<GameLibraryPage>
                   parent: _gridCtrl,
                   curve: Interval(delay, delay + 0.5, curve: Curves.easeOut),
                 );
-
                 return FadeTransition(
                   opacity: anim,
                   child: SlideTransition(
@@ -270,8 +283,10 @@ class _GameLibraryPageState extends State<GameLibraryPage>
               title: Text('Thành tựu', style: TextStyle(color: textColor)),
               onTap: () {
                 Navigator.pop(context);
-                Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const AchievementsPage()));
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const AchievementsPage()),
+                );
               },
             ),
 
@@ -380,14 +395,13 @@ class _GameCardState extends State<GameCard>
                     : _buildIconFallback(),
               ),
             ),
-
-            // ── Badge "Sắp ra mắt" nếu chưa active ──
             if (!widget.isActive)
               Positioned(
                 top: 8,
                 right: 8,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
                     color: Colors.black54,
                     borderRadius: BorderRadius.circular(8),

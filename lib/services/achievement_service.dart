@@ -245,6 +245,85 @@ class AchievementService {
       gameId: 'game_2048',
     ),
 
+    // ── TETRIS ───────────────────────────────────────────────────────────────
+    AchievementDef(
+      id: 'tetris_first_clear',
+      title: 'Tân thủ Tetris',
+      description: 'Xóa hàng đầu tiên trong Tetris',
+      icon: '🎮',
+      gameId: 'tetris',
+    ),
+    AchievementDef(
+      id: 'tetris_lines_10',
+      title: 'Khởi động',
+      description: 'Xóa 10 hàng trong một ván',
+      icon: '🟦',
+      gameId: 'tetris',
+    ),
+    AchievementDef(
+      id: 'tetris_lines_50',
+      title: 'Dọn dẹp',
+      description: 'Xóa 50 hàng trong một ván',
+      icon: '🧹',
+      gameId: 'tetris',
+    ),
+    AchievementDef(
+      id: 'tetris_lines_100',
+      title: 'Máy xóa hàng',
+      description: 'Xóa 100 hàng trong một ván',
+      icon: '⚡',
+      gameId: 'tetris',
+    ),
+    AchievementDef(
+      id: 'tetris_level_5',
+      title: 'Đang tăng tốc',
+      description: 'Đạt level 5 trong Tetris',
+      icon: '🔥',
+      gameId: 'tetris',
+    ),
+    AchievementDef(
+      id: 'tetris_level_10',
+      title: 'Cao thủ Tetris',
+      description: 'Đạt level 10 trong Tetris',
+      icon: '👑',
+      gameId: 'tetris',
+    ),
+    AchievementDef(
+      id: 'tetris_score_5000',
+      title: 'Ghi điểm tốt',
+      description: 'Đạt 5.000 điểm trong một ván Tetris',
+      icon: '⭐',
+      gameId: 'tetris',
+    ),
+    AchievementDef(
+      id: 'tetris_score_20000',
+      title: 'Không thể ngăn cản',
+      description: 'Đạt 20.000 điểm trong một ván Tetris',
+      icon: '🚀',
+      gameId: 'tetris',
+    ),
+    AchievementDef(
+      id: 'tetris_score_50000',
+      title: 'Huyền thoại Tetris',
+      description: 'Đạt 50.000 điểm trong một ván Tetris',
+      icon: '🌟',
+      gameId: 'tetris',
+    ),
+    AchievementDef(
+      id: 'tetris_play_10',
+      title: 'Nghiện Tetris',
+      description: 'Chơi 10 ván Tetris',
+      icon: '🎯',
+      gameId: 'tetris',
+    ),
+    AchievementDef(
+      id: 'tetris_hard_drop_50',
+      title: 'Thả bom',
+      description: 'Hard drop 50 lần trong một ván',
+      icon: '💣',
+      gameId: 'tetris',
+    ),
+
     // ── CHUNG ───────────────────────────────────────────────────────────────
     AchievementDef(
       id: 'total_score_10000',
@@ -258,6 +337,13 @@ class AchievementService {
       title: 'Tỷ phú điểm',
       description: 'Đạt tổng điểm 50.000',
       icon: '💵',
+      gameId: 'all',
+    ),
+    AchievementDef(
+      id: 'total_score_100000',
+      title: 'Vua điểm số',
+      description: 'Đạt tổng điểm 100.000',
+      icon: '👸',
       gameId: 'all',
     ),
   ];
@@ -325,19 +411,15 @@ class AchievementService {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return [];
     final uid = user.uid;
-
     try {
       final existingIds = await getUnlockedIds(uid);
-
       final scoresQuery = await _db
           .collection('scores')
           .where('userId', isEqualTo: uid)
           .where('gameId', isEqualTo: 'sudoku')
           .orderBy('createdAt', descending: true)
           .get();
-
       final totalGames = scoresQuery.docs.length;
-
       int winStreak = 0;
       for (final doc in scoresQuery.docs) {
         if ((doc.data()['score'] as int? ?? 0) > 0) {
@@ -346,7 +428,6 @@ class AchievementService {
           break;
         }
       }
-
       final toCheck = <String, bool>{
         'sudoku_first_win':    totalGames >= 1,
         'sudoku_no_hint':      hintsUsed == 0,
@@ -357,8 +438,8 @@ class AchievementService {
         'sudoku_speed_win':    timeSeconds <= 180,
         'total_score_10000':   totalScore >= 10000,
         'total_score_50000':   totalScore >= 50000,
+        'total_score_100000':  totalScore >= 100000,
       };
-
       return await _awardAchievements(uid, toCheck, existingIds, 'sudoku');
     } catch (e) {
       debugPrint('Lỗi kiểm tra thành tựu Sudoku: $e');
@@ -394,25 +475,20 @@ class AchievementService {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return [];
     final uid = user.uid;
-
     try {
       final existingIds = await getUnlockedIds(uid);
-
       final scoresQuery = await _db
           .collection('scores')
           .where('userId', isEqualTo: uid)
           .where('gameId', isEqualTo: 'minesweeper')
           .orderBy('createdAt', descending: true)
           .get();
-
       final totalGames = scoresQuery.docs.length;
-
       final hardWins = scoresQuery.docs
           .where((d) =>
               (d.data()['level'] as int? ?? 0) == 3 &&
               (d.data()['score'] as int? ?? 0) > 0)
           .length;
-
       int noDeathStreak = 0;
       for (final doc in scoresQuery.docs) {
         if ((doc.data()['score'] as int? ?? 0) > 0) {
@@ -421,7 +497,6 @@ class AchievementService {
           break;
         }
       }
-
       final toCheck = <String, bool>{
         'mine_first_win':      totalGames >= 1,
         'mine_no_wrong_flag':  wrongFlags == 0,
@@ -435,8 +510,8 @@ class AchievementService {
         'mine_no_death_50':    noDeathStreak >= 50,
         'total_score_10000':   totalScore >= 10000,
         'total_score_50000':   totalScore >= 50000,
+        'total_score_100000':  totalScore >= 100000,
       };
-
       return await _awardAchievements(uid, toCheck, existingIds, 'minesweeper');
     } catch (e) {
       debugPrint('Lỗi kiểm tra thành tựu Dò Mìn: $e');
@@ -446,7 +521,7 @@ class AchievementService {
 
   // ── Kiểm tra thành tựu 2048 ──────────────────────────────────────────────
   static Future<List<AchievementDef>> check2048Achievements({
-    required int boardSize, // 0=4x4, 1=5x5, 2=6x6
+    required int boardSize,
     required int score,
     required int totalScore,
     required int maxTile,
@@ -454,43 +529,77 @@ class AchievementService {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return [];
     final uid = user.uid;
-
     try {
       final existingIds = await getUnlockedIds(uid);
-
       final scoresQuery = await _db
           .collection('scores')
           .where('userId', isEqualTo: uid)
           .where('gameId', isEqualTo: 'game_2048')
           .get();
-
       final totalGames = scoresQuery.docs.length;
-
       final toCheck = <String, bool>{
-        // Theo ô cao nhất
-        '2048_tile_256':  maxTile >= 256,
-        '2048_tile_512':  maxTile >= 512,
-        '2048_tile_1024': maxTile >= 1024,
-        '2048_tile_2048': maxTile >= 2048,
-        '2048_tile_4096': maxTile >= 4096,
-        '2048_tile_8192': maxTile >= 8192,
-        // Theo điểm số
-        '2048_score_1000':  score >= 1000,
-        '2048_score_5000':  score >= 5000,
-        '2048_score_10000': score >= 10000,
-        '2048_score_20000': score >= 20000,
-        // Theo ván & bảng
-        '2048_first_win': maxTile >= 2048,
-        '2048_play_10':   totalGames >= 10,
-        '2048_win_6x6':   boardSize == 2 && maxTile >= 4096,
-        // Chung
+        '2048_tile_256':     maxTile >= 256,
+        '2048_tile_512':     maxTile >= 512,
+        '2048_tile_1024':    maxTile >= 1024,
+        '2048_tile_2048':    maxTile >= 2048,
+        '2048_tile_4096':    maxTile >= 4096,
+        '2048_tile_8192':    maxTile >= 8192,
+        '2048_score_1000':   score >= 1000,
+        '2048_score_5000':   score >= 5000,
+        '2048_score_10000':  score >= 10000,
+        '2048_score_20000':  score >= 20000,
+        '2048_first_win':    maxTile >= 2048,
+        '2048_play_10':      totalGames >= 10,
+        '2048_win_6x6':      boardSize == 2 && maxTile >= 4096,
         'total_score_10000': totalScore >= 10000,
         'total_score_50000': totalScore >= 50000,
+        'total_score_100000': totalScore >= 100000,
       };
-
       return await _awardAchievements(uid, toCheck, existingIds, 'game_2048');
     } catch (e) {
       debugPrint('Lỗi kiểm tra thành tựu 2048: $e');
+      return [];
+    }
+  }
+
+  // ── Kiểm tra thành tựu Tetris ─────────────────────────────────────────────
+  static Future<List<AchievementDef>> checkTetrisAchievements({
+    required int score,
+    required int lines,
+    required int level,
+    required int totalScore,
+    int hardDropCount = 0,
+  }) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return [];
+    final uid = user.uid;
+    try {
+      final existingIds = await getUnlockedIds(uid);
+      final scoresQuery = await _db
+          .collection('scores')
+          .where('userId', isEqualTo: uid)
+          .where('gameId', isEqualTo: 'tetris')
+          .get();
+      final totalGames = scoresQuery.docs.length;
+      final toCheck = <String, bool>{
+        'tetris_first_clear':  lines >= 1,
+        'tetris_lines_10':     lines >= 10,
+        'tetris_lines_50':     lines >= 50,
+        'tetris_lines_100':    lines >= 100,
+        'tetris_level_5':      level >= 5,
+        'tetris_level_10':     level >= 10,
+        'tetris_score_5000':   score >= 5000,
+        'tetris_score_20000':  score >= 20000,
+        'tetris_score_50000':  score >= 50000,
+        'tetris_play_10':      totalGames >= 10,
+        'tetris_hard_drop_50': hardDropCount >= 50,
+        'total_score_10000':   totalScore >= 10000,
+        'total_score_50000':   totalScore >= 50000,
+        'total_score_100000':  totalScore >= 100000,
+      };
+      return await _awardAchievements(uid, toCheck, existingIds, 'tetris');
+    } catch (e) {
+      debugPrint('Lỗi kiểm tra thành tựu Tetris: $e');
       return [];
     }
   }

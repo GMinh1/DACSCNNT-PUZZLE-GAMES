@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'services/audio_service.dart';
 import 'firebase_options.dart';
 import 'pages/login_page.dart';
 import 'pages/start_page.dart';
@@ -16,6 +17,7 @@ void main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+  await AudioService.instance.init();
   runApp(const GameCollectionApp());
 }
 
