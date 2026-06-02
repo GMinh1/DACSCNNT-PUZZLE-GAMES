@@ -120,6 +120,7 @@ class _GameLibraryPageState extends State<GameLibraryPage>
 
     // Phát lại nhạc menu sau khi back về
     if (mounted) {
+      await Future.delayed(const Duration(milliseconds: 1500));
       await AudioService.instance.playBgm(BgmTrack.menu);
     }
   }

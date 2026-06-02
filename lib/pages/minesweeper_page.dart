@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../main.dart';
 import '../services/achievement_service.dart';
+import '../services/audio_service.dart';
 
 enum MineDifficulty { easy, medium, hard }
 
@@ -114,6 +115,7 @@ class _MinesweeperPageState extends State<MinesweeperPage>
     _winCtrl = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 600));
     _winAnim = CurvedAnimation(parent: _winCtrl, curve: Curves.elasticOut);
+    AudioService.instance.playBgm(BgmTrack.minesweeper);
     _checkSavedGame();
   }
 
@@ -359,6 +361,10 @@ class _MinesweeperPageState extends State<MinesweeperPage>
         _isGameOver = true;
         _timer.cancel();
         _deleteSavedGame(_savedGameId);
+        Future.delayed(const Duration(milliseconds: 500), () {
+          AudioService.instance.pauseBgm();
+          AudioService.instance.playSfx(SfxType.lose);
+        });
       } else {
         _floodReveal(row, col);
         if (_checkWin()) _triggerWin();
@@ -419,6 +425,10 @@ class _MinesweeperPageState extends State<MinesweeperPage>
     _isWon = true;
     _timer.cancel();
     _winCtrl.forward();
+    Future.delayed(const Duration(milliseconds: 500), () {
+      AudioService.instance.pauseBgm();
+      AudioService.instance.playSfx(SfxType.win);
+    });
     _deleteSavedGame(_savedGameId);
     _saveScore();
   }

@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../main.dart';
 import '../services/achievement_service.dart';
+import '../services/audio_service.dart';
 
 // ── Kích thước bảng ───────────────────────────────────────────────────────
 enum BoardSize { size4x4, size5x5, size6x6 }
@@ -96,7 +97,7 @@ class _Game2048PageState extends State<Game2048Page>
 
     _newTileCtrl = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 180));
-
+    AudioService.instance.playBgm(BgmTrack.game2048);
     _checkSavedGame();
   }
 
@@ -406,10 +407,18 @@ class _Game2048PageState extends State<Game2048Page>
         _winCtrl.forward();
         _saveScore();
         _deleteSavedGame(_savedGameId);
+        Future.delayed(const Duration(milliseconds: 500), () {
+          AudioService.instance.pauseBgm();
+          AudioService.instance.playSfx(SfxType.win);
+        });
       } else if (_checkGameOver()) {
         setState(() => _isGameOver = true);
         _saveScore();
         _deleteSavedGame(_savedGameId);
+        Future.delayed(const Duration(milliseconds: 500), () {
+          AudioService.instance.pauseBgm();
+          AudioService.instance.playSfx(SfxType.lose);
+        });
       } else {
         setState(() {});
       }

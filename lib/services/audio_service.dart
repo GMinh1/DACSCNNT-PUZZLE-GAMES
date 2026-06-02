@@ -77,20 +77,22 @@ class AudioService {
   // Các track đã có file thật — thêm vào đây khi có file mới
   static const Set<BgmTrack> _availableTracks = {
     BgmTrack.menu,
-    // BgmTrack.sudoku,      // bỏ comment khi có file
-    // BgmTrack.minesweeper, // bỏ comment khi có file
-    // BgmTrack.tetris,      // bỏ comment khi có file
-    // BgmTrack.game2048,    // bỏ comment khi có file
+    BgmTrack.sudoku,   
+    BgmTrack.minesweeper, // bỏ comment khi có file
+    BgmTrack.tetris,      // bỏ comment khi có file
+    BgmTrack.game2048,    // bỏ comment khi có file
   };
 
   static const Set<SfxType> _availableSfx = {
-    // SfxType.tap,  // bỏ comment khi có file
+    SfxType.win,  
+    SfxType.lose,
     // SfxType.win,
     // ...
   };
 
   // ── Khởi tạo ─────────────────────────────────────────────────────────────
   Future<void> init() async {
+    _initialized = false;
     if (_initialized) return;
     _initialized = true;
 
@@ -186,6 +188,7 @@ class AudioService {
       final state = _bgmPlayer.state;
       if (state == PlayerState.playing || state == PlayerState.paused) {
         await _bgmPlayer.stop();
+        await Future.delayed(const Duration(milliseconds: 100));
       }
     } catch (e) {
       debugPrint('Lỗi stop BGM: $e');

@@ -17,6 +17,7 @@ void main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+  await AudioService.instance.stopBgm();
   await AudioService.instance.init();
   runApp(const GameCollectionApp());
 }

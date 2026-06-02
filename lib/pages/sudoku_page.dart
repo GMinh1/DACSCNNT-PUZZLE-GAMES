@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../main.dart';
 import '../utils/sudoku_generator.dart';
 import '../services/achievement_service.dart';
+import '../services/audio_service.dart';
 
 class SudokuPage extends StatefulWidget {
   final SudokuDifficulty difficulty;
@@ -57,12 +58,14 @@ class _SudokuPageState extends State<SudokuPage>
       duration: const Duration(milliseconds: 600),
     );
     _winAnim = CurvedAnimation(parent: _winController, curve: Curves.elasticOut);
+    AudioService.instance.playBgm(BgmTrack.sudoku);
     _checkSavedGame();
   }
 
   @override
   void dispose() {
     _timer.cancel();
+    //AudioService.instance.stopBgm();
     _focusNode.dispose();
     _winController.dispose();
     super.dispose();
@@ -345,6 +348,8 @@ class _SudokuPageState extends State<SudokuPage>
     _isWon = true;
     _timer.cancel();
     _winController.forward();
+    AudioService.instance.pauseBgm();
+    AudioService.instance.playSfx(SfxType.win);
     _deleteSavedGame(_savedGameId);
     _saveScore();
   }
@@ -352,6 +357,8 @@ class _SudokuPageState extends State<SudokuPage>
   void _triggerGameOver() {
     setState(() => _isGameOver = true);
     _timer.cancel();
+    AudioService.instance.pauseBgm();
+    AudioService.instance.playSfx(SfxType.lose);
     _deleteSavedGame(_savedGameId);
   }
 

@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../main.dart';
 import '../services/achievement_service.dart';
+import '../services/audio_service.dart';
 
 // ─────────────────────────────────────────────
 //  Hằng số
@@ -146,7 +147,7 @@ class TetrisPage extends StatefulWidget {
 class _TetrisPageState extends State<TetrisPage>
     with SingleTickerProviderStateMixin {
   // Board: 0 = trống, Color value = có khối
-  late List<List<int>> _board;
+  List<List<int>> _board = List.generate(kRows, (_) => List.filled(kCols, 0));
   ActivePiece? _current;
   TetrominoType? _nextType;
 
@@ -181,6 +182,7 @@ class _TetrisPageState extends State<TetrisPage>
         vsync: this, duration: const Duration(milliseconds: 500));
     _gameOverAnim =
         CurvedAnimation(parent: _gameOverCtrl, curve: Curves.easeOut);
+    AudioService.instance.playBgm(BgmTrack.tetris);
     _checkSavedGame();
   }
 
@@ -288,25 +290,13 @@ class _TetrisPageState extends State<TetrisPage>
     if (user == null) return;
     _dropTimer?.cancel();
 
-    // Gộp current piece vào board tạm để lưu
-    final boardSnapshot =
-        List.generate(kRows, (r) => List<int>.from(_board[r]));
-    if (_current != null) {
-      for (final c in _current!.cells) {
-        if (c[0] >= 0 && c[0] < kRows && c[1] >= 0 && c[1] < kCols) {
-          boardSnapshot[c[0]][c[1]] =
-              kTetrominoes[_current!.type]!.color.value;
-        }
-      }
-    }
-
     final gameData = {
       'userId': user.uid,
       'gameId': 'tetris',
       'score': _score,
       'lines': _lines,
       'level': _level,
-      'board': boardSnapshot.expand((r) => r).toList(),
+      'board': _board.expand((r) => r).toList(),
       'nextType': _nextType?.name,
       'savedAt': FieldValue.serverTimestamp(),
     };
@@ -530,6 +520,10 @@ class _TetrisPageState extends State<TetrisPage>
     _gameOverCtrl.forward();
     _deleteSavedGame(_savedGameId);
     _saveScore();
+    Future.delayed(const Duration(milliseconds: 500), () {
+      AudioService.instance.pauseBgm();
+      AudioService.instance.playSfx(SfxType.lose);
+    });
   }
 
   Future<void> _saveScore() async {
@@ -561,6 +555,7 @@ class _TetrisPageState extends State<TetrisPage>
         score: _score,
         lines: _lines,
         level: _level,
+        //difficulty: 0,
         totalScore: totalScore,
         hardDropCount: _hardDropCount,
       );
