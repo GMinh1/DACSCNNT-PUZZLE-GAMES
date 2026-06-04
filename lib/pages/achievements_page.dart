@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../main.dart';
 import '../services/achievement_service.dart';
+import 'login_page.dart';
 
 class AchievementsPage extends StatefulWidget {
   const AchievementsPage({super.key});
@@ -17,13 +18,28 @@ class _AchievementsPageState extends State<AchievementsPage> {
   @override
   void initState() {
     super.initState();
-    _loadAchievements();
+    // ✅ Kiểm tra đăng nhập trước khi load
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        _showLoginRequired();
+      } else {
+        _loadAchievements();
+      }
+    });
+  }
+
+  void _showLoginRequired() {
+    showLoginRequiredDialog(
+      context: context,
+      feature: 'Thành tựu',
+      onSkip: () => Navigator.pop(context), // đóng trang luôn nếu bỏ qua
+    );
   }
 
   Future<void> _loadAchievements() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
-
     final ids = await AchievementService.getUnlockedIds(user.uid);
     if (mounted) {
       setState(() {
@@ -52,21 +68,13 @@ class _AchievementsPageState extends State<AchievementsPage> {
                   children: [
                     IconButton(
                       onPressed: () => Navigator.pop(context),
-                      icon: Icon(
-                        Icons.arrow_back_ios_new_rounded,
-                        color: titleColor.withOpacity(0.7),
-                        size: 20,
-                      ),
+                      icon: Icon(Icons.arrow_back_ios_new_rounded,
+                          color: titleColor.withOpacity(0.7), size: 20),
                     ),
                     Expanded(
-                      child: Text(
-                        'Thành tựu',
+                      child: Text('Thành tựu',
                         textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                          color: titleColor,
-                        ),
+                        style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: titleColor),
                       ),
                     ),
                     const SizedBox(width: 48),
@@ -82,21 +90,10 @@ class _AchievementsPageState extends State<AchievementsPage> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'Đã mở khóa',
-                          style: TextStyle(
-                            color: titleColor.withOpacity(0.6),
-                            fontSize: 14,
-                          ),
-                        ),
-                        Text(
-                          '$unlockedCount / $totalCount',
-                          style: TextStyle(
-                            color: Colors.amber,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                        Text('Đã mở khóa',
+                          style: TextStyle(color: titleColor.withOpacity(0.6), fontSize: 14)),
+                        Text('$unlockedCount / $totalCount',
+                          style: const TextStyle(color: Colors.amber, fontSize: 14, fontWeight: FontWeight.w700)),
                       ],
                     ),
                     const SizedBox(height: 8),
@@ -125,10 +122,8 @@ class _AchievementsPageState extends State<AchievementsPage> {
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         itemCount: AchievementService.allAchievements.length,
                         itemBuilder: (_, i) {
-                          final achievement =
-                              AchievementService.allAchievements[i];
-                          final isUnlocked =
-                              _unlockedIds.contains(achievement.id);
+                          final achievement = AchievementService.allAchievements[i];
+                          final isUnlocked = _unlockedIds.contains(achievement.id);
                           return _AchievementCard(
                             achievement: achievement,
                             isUnlocked: isUnlocked,
@@ -145,6 +140,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
   }
 }
 
+// ── Achievement Card (giữ nguyên) ─────────────────────────────────────────────
 class _AchievementCard extends StatelessWidget {
   final AchievementDef achievement;
   final bool isUnlocked;
@@ -160,9 +156,7 @@ class _AchievementCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final bgColor = isUnlocked
         ? Colors.amber.withOpacity(0.1)
-        : (isDark
-            ? Colors.white.withOpacity(0.04)
-            : Colors.black.withOpacity(0.04));
+        : (isDark ? Colors.white.withOpacity(0.04) : Colors.black.withOpacity(0.04));
     final borderColor = isUnlocked
         ? Colors.amber.withOpacity(0.4)
         : (isDark ? Colors.white12 : Colors.black12);
@@ -180,35 +174,22 @@ class _AchievementCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          // ── Icon ──
           Container(
-            width: 56,
-            height: 56,
+            width: 56, height: 56,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: isUnlocked
                   ? Colors.amber.withOpacity(0.15)
-                  : (isDark
-                      ? Colors.white.withOpacity(0.06)
-                      : Colors.black.withOpacity(0.06)),
+                  : (isDark ? Colors.white.withOpacity(0.06) : Colors.black.withOpacity(0.06)),
             ),
             child: Center(
               child: isUnlocked
-                  ? Text(
-                      achievement.icon,
-                      style: const TextStyle(fontSize: 28),
-                    )
-                  : Icon(
-                      Icons.lock_rounded,
-                      color: isDark ? Colors.white24 : Colors.black26,
-                      size: 24,
-                    ),
+                  ? Text(achievement.icon, style: const TextStyle(fontSize: 28))
+                  : Icon(Icons.lock_rounded,
+                      color: isDark ? Colors.white24 : Colors.black26, size: 24),
             ),
           ),
-
           const SizedBox(width: 16),
-
-          // ── Nội dung ──
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -216,24 +197,18 @@ class _AchievementCard extends StatelessWidget {
                 Text(
                   isUnlocked ? achievement.title : '???',
                   style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 16, fontWeight: FontWeight.w700,
                     color: isUnlocked ? Colors.amber : textColor,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   isUnlocked ? achievement.description : 'Chưa mở khóa',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: textColor,
-                  ),
+                  style: TextStyle(fontSize: 13, color: textColor),
                 ),
               ],
             ),
           ),
-
-          // ── Badge trạng thái ──
           if (isUnlocked)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -242,17 +217,123 @@ class _AchievementCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: Colors.amber.withOpacity(0.4)),
               ),
-              child: const Text(
-                '✓',
-                style: TextStyle(
-                  color: Colors.amber,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 14,
-                ),
-              ),
+              child: const Text('✓',
+                style: TextStyle(color: Colors.amber, fontWeight: FontWeight.w800, fontSize: 14)),
             ),
         ],
       ),
     );
   }
+}
+
+// ── Shared: dialog yêu cầu đăng nhập ─────────────────────────────────────────
+// Dùng chung cho cả AchievementsPage và ProfilePage
+void showLoginRequiredDialog({
+  required BuildContext context,
+  required String feature,
+  VoidCallback? onSkip,
+}) {
+  showDialog(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) {
+      final isDark = Theme.of(ctx).brightness == Brightness.dark;
+      return Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        backgroundColor: isDark ? const Color(0xFF1E1E30) : Colors.white,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Icon
+              Container(
+                width: 64, height: 64,
+                decoration: BoxDecoration(
+                  color: AppColors.accent.withOpacity(0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.lock_person_rounded,
+                    color: AppColors.accent, size: 32),
+              ),
+              const SizedBox(height: 16),
+
+              // Tiêu đề
+              Text(
+                'Cần đăng nhập',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: isDark ? Colors.white : AppColors.darkBg,
+                ),
+              ),
+              const SizedBox(height: 8),
+
+              // Mô tả
+              Text(
+                'Bạn cần đăng nhập để xem $feature.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14,
+                  color: isDark ? Colors.white54 : Colors.black54,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 24),
+
+              // Nút Đăng nhập
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(ctx); // đóng dialog
+                    Navigator.of(context).pushAndRemoveUntil(
+                      MaterialPageRoute(builder: (_) => const LoginPage()),
+                      (_) => false,
+                    );
+                  },
+                  icon: const Icon(Icons.login_rounded, size: 18),
+                  label: const Text('Đăng nhập ngay',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.accent,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
+                    elevation: 0,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+
+              // Nút Bỏ qua
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: () {
+                    Navigator.pop(ctx); // đóng dialog
+                    onSkip?.call();
+                  },
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
+                  ),
+                  child: Text(
+                    'Bỏ qua',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: isDark ? Colors.white38 : Colors.black38,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }

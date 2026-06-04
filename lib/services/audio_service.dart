@@ -2,9 +2,6 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-// ─────────────────────────────────────────────
-//  Danh sách nhạc nền
-// ─────────────────────────────────────────────
 enum BgmTrack {
   menu,
   sudoku,
@@ -23,9 +20,6 @@ extension BgmTrackExt on BgmTrack {
       };
 }
 
-// ─────────────────────────────────────────────
-//  Danh sách hiệu ứng âm thanh
-// ─────────────────────────────────────────────
 enum SfxType {
   tap,
   win,
@@ -52,9 +46,6 @@ extension SfxTypeExt on SfxType {
       };
 }
 
-// ─────────────────────────────────────────────
-//  AudioService — Singleton
-// ─────────────────────────────────────────────
 class AudioService {
   AudioService._();
   static final AudioService instance = AudioService._();
@@ -69,33 +60,42 @@ class AudioService {
   BgmTrack? _currentTrack;
   bool _initialized = false;
 
+  // Đánh dấu user đã interact → cho phép autoplay
+  bool _userInteracted = false;
+
   bool get bgmEnabled => _bgmEnabled;
   bool get sfxEnabled => _sfxEnabled;
   double get bgmVolume => _bgmVolume;
   double get sfxVolume => _sfxVolume;
 
-  // Các track đã có file thật — thêm vào đây khi có file mới
   static const Set<BgmTrack> _availableTracks = {
     BgmTrack.menu,
-    BgmTrack.sudoku,   
-    BgmTrack.minesweeper, // bỏ comment khi có file
-    BgmTrack.tetris,      // bỏ comment khi có file
-    BgmTrack.game2048,    // bỏ comment khi có file
+    BgmTrack.sudoku,
+    BgmTrack.minesweeper,
+    BgmTrack.tetris,
+    BgmTrack.game2048,
   };
 
   static const Set<SfxType> _availableSfx = {
-    SfxType.win,  
+    SfxType.win,
     SfxType.lose,
-    // SfxType.win,
-    // ...
   };
+
+  // ── Gọi khi user nhấn lần đầu (tap, click, v.v.) ─────────────────────────
+  Future<void> onUserInteraction() async {
+    if (_userInteracted) return;
+    _userInteracted = true;
+    debugPrint('AudioService: user interaction detected, enabling audio');
+    // Nếu đang có track chờ → phát ngay
+    if (_currentTrack != null && _bgmEnabled) {
+      await playBgm(_currentTrack!);
+    }
+  }
 
   // ── Khởi tạo ─────────────────────────────────────────────────────────────
   Future<void> init() async {
-    _initialized = false;
     if (_initialized) return;
     _initialized = true;
-
     await _loadSettings();
     await _setupBgmPlayer();
     await _sfxPlayer.setReleaseMode(ReleaseMode.stop);
@@ -131,22 +131,19 @@ class AudioService {
     }
   }
 
-  // ── Chọn Source đúng theo platform ───────────────────────────────────────
+  // ── Build source đúng cho từng platform ──────────────────────────────────
   Source _buildSource(String filePath) {
     if (kIsWeb) {
-      // Flutter Web: assets được serve qua HTTP
-      return UrlSource('assets/$filePath');
+      // Flutter Web: assets được build vào thư mục gốc, KHÔNG có prefix 'assets/'
+      // Netlify serve tại: https://domain.com/assets/audio/...
+      return UrlSource('assets/assets/$filePath');
     } else {
-      // Mobile / Desktop: dùng AssetSource bình thường
       return AssetSource(filePath);
     }
   }
 
-  // ── Tạo lại BGM player khi bị lỗi ────────────────────────────────────────
   Future<void> _recreateBgmPlayer() async {
-    try {
-      await _bgmPlayer.dispose();
-    } catch (_) {}
+    try { await _bgmPlayer.dispose(); } catch (_) {}
     _bgmPlayer = AudioPlayer();
     await _setupBgmPlayer();
   }
@@ -156,10 +153,15 @@ class AudioService {
     _currentTrack = track;
     if (!_bgmEnabled) return;
 
-    // File chưa có → dừng nhạc hiện tại, không báo lỗi
     if (!_availableTracks.contains(track)) {
-      debugPrint('BGM chưa có file: ${track.file} — bỏ qua');
+      debugPrint('BGM chưa có file: ${track.file}');
       await stopBgm();
+      return;
+    }
+
+    // Trên web: chờ user interaction mới được autoplay
+    if (kIsWeb && !_userInteracted) {
+      debugPrint('AudioService: chờ user interaction để phát ${track.file}');
       return;
     }
 
@@ -176,7 +178,6 @@ class AudioService {
         await _recreateBgmPlayer();
         await _bgmPlayer.play(_buildSource(track.file));
         await _bgmPlayer.setVolume(_bgmVolume);
-        debugPrint('Phát lại BGM thành công');
       } catch (e2) {
         debugPrint('Không thể phát BGM: $e2');
       }
@@ -218,13 +219,13 @@ class AudioService {
     }
   }
 
-  // ── Hiệu ứng âm thanh ────────────────────────────────────────────────────
   Future<void> playSfx(SfxType sfx) async {
     if (!_sfxEnabled) return;
     if (!_availableSfx.contains(sfx)) {
-      debugPrint('SFX chưa có file: ${sfx.file} — bỏ qua');
+      debugPrint('SFX chưa có file: ${sfx.file}');
       return;
     }
+    if (kIsWeb && !_userInteracted) return;
     try {
       await _sfxPlayer.stop();
       await _sfxPlayer.play(_buildSource(sfx.file));
@@ -234,7 +235,6 @@ class AudioService {
     }
   }
 
-  // ── Toggle bật/tắt ────────────────────────────────────────────────────────
   Future<void> toggleBgm() async {
     _bgmEnabled = !_bgmEnabled;
     if (!_bgmEnabled) {
@@ -250,7 +250,6 @@ class AudioService {
     await _saveSettings();
   }
 
-  // ── Chỉnh âm lượng ───────────────────────────────────────────────────────
   Future<void> setBgmVolume(double volume) async {
     _bgmVolume = volume.clamp(0.0, 1.0);
     await _bgmPlayer.setVolume(_bgmVolume);
@@ -263,7 +262,6 @@ class AudioService {
     await _saveSettings();
   }
 
-  // ── Dọn dẹp ──────────────────────────────────────────────────────────────
   Future<void> dispose() async {
     try {
       await _bgmPlayer.dispose();
@@ -273,4 +271,3 @@ class AudioService {
     }
   }
 }
-

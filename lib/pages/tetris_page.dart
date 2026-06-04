@@ -285,39 +285,48 @@ class _TetrisPageState extends State<TetrisPage>
         .addPostFrameCallback((_) => _focusNode.requestFocus());
   }
 
-  Future<void> _saveGame() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
-    _dropTimer?.cancel();
+    Future<void> _saveGame() async {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return;
+      _dropTimer?.cancel();
 
-    final gameData = {
-      'userId': user.uid,
-      'gameId': 'tetris',
-      'score': _score,
-      'lines': _lines,
-      'level': _level,
-      'board': _board.expand((r) => r).toList(),
-      'nextType': _nextType?.name,
-      'savedAt': FieldValue.serverTimestamp(),
-    };
-
-    try {
-      if (_savedGameId != null) {
-        await FirebaseFirestore.instance
-            .collection('saved_games')
-            .doc(_savedGameId)
-            .update(gameData);
-      } else {
-        final ref = await FirebaseFirestore.instance
-            .collection('saved_games')
-            .add(gameData);
-        _savedGameId = ref.id;
+      // Convert board thành List<int> tường minh
+      final boardFlat = <int>[];
+      for (final row in _board) {
+        for (final cell in row) {
+          boardFlat.add(cell);
+        }
       }
-      if (mounted) _showSnack('Đã lưu tiến độ!');
-    } catch (e) {
-      if (mounted) _showSnack('Lưu thất bại!');
+
+      final gameData = {
+        'userId': user.uid,
+        'gameId': 'tetris',
+        'score': _score,
+        'lines': _lines,
+        'level': _level,
+        'board': boardFlat,
+        'nextType': _nextType?.name ?? '',
+        'savedAt': FieldValue.serverTimestamp(),
+      };
+
+      try {
+        if (_savedGameId != null) {
+          await FirebaseFirestore.instance
+              .collection('saved_games')
+              .doc(_savedGameId)
+              .set(gameData); // dùng set thay vì update
+        } else {
+          final ref = await FirebaseFirestore.instance
+              .collection('saved_games')
+              .add(gameData);
+          _savedGameId = ref.id;
+        }
+        if (mounted) _showSnack('Đã lưu tiến độ!');
+      } catch (e) {
+        debugPrint('Lỗi lưu: $e');
+        if (mounted) _showSnack('Lưu thất bại!');
+      }
     }
-  }
 
   Future<void> _deleteSavedGame(String? docId) async {
     if (docId == null) return;

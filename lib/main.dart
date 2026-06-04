@@ -2,14 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'services/audio_service.dart';
 import 'firebase_options.dart';
 import 'pages/login_page.dart';
 import 'pages/start_page.dart';
 
-// ─────────────────────────────────────────────
-//  Global theme notifier
-// ─────────────────────────────────────────────
 final ValueNotifier<ThemeMode> themeNotifier = ValueNotifier(ThemeMode.dark);
 
 void main() async {
@@ -17,6 +15,13 @@ void main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+
+  await GoogleFonts.pendingFonts([
+    GoogleFonts.balooBhai2(),
+    GoogleFonts.nunito(),
+    GoogleFonts.notoSans(),
+  ]);
+
   await AudioService.instance.stopBgm();
   await AudioService.instance.init();
   runApp(const GameCollectionApp());
@@ -30,31 +35,31 @@ class GameCollectionApp extends StatelessWidget {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: themeNotifier,
       builder: (_, mode, __) {
-        return MaterialApp(
-          title: 'Game Collection',
-          debugShowCheckedModeBanner: false,
-          themeMode: mode,
-          theme: _buildTheme(Brightness.light),
-          darkTheme: _buildTheme(Brightness.dark),
-          home: StreamBuilder<User?>(
-            stream: FirebaseAuth.instance.authStateChanges(),
-            builder: (context, snapshot) {
-              // Đang kiểm tra trạng thái đăng nhập
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Scaffold(
-                  body: Center(child: CircularProgressIndicator()),
-                );
-              }
-              // Đã đăng nhập → vào thẳng StartPage
-              if (snapshot.hasData && snapshot.data != null) {
-                final username = snapshot.data!.displayName ??
-                    snapshot.data!.email?.split('@').first ??
-                    'User';
-                return StartPage(username: username);
-              }
-              // Chưa đăng nhập → LoginPage
-              return const LoginPage();
-            },
+        return Listener(
+          onPointerDown: (_) => AudioService.instance.onUserInteraction(),
+          child: MaterialApp(
+            title: 'Game Collection',
+            debugShowCheckedModeBanner: false,
+            themeMode: mode,
+            theme: _buildTheme(Brightness.light),
+            darkTheme: _buildTheme(Brightness.dark),
+            home: StreamBuilder<User?>(
+              stream: FirebaseAuth.instance.authStateChanges(),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Scaffold(
+                    body: Center(child: CircularProgressIndicator()),
+                  );
+                }
+                if (snapshot.hasData && snapshot.data != null) {
+                  final username = snapshot.data!.displayName ??
+                      snapshot.data!.email?.split('@').first ??
+                      'User';
+                  return StartPage(username: username);
+                }
+                return const LoginPage();
+              },
+            ),
           ),
         );
       },
@@ -64,8 +69,22 @@ class GameCollectionApp extends StatelessWidget {
   ThemeData _buildTheme(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
 
-    final textTheme = GoogleFonts.balooBhai2TextTheme(
-      isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme,
+    final baseTextTheme = isDark
+        ? ThemeData.dark().textTheme
+        : ThemeData.light().textTheme;
+
+    final textTheme = GoogleFonts.notoSansTextTheme(baseTextTheme).copyWith(
+      displayLarge: GoogleFonts.balooBhai2(textStyle: baseTextTheme.displayLarge),
+      displayMedium: GoogleFonts.balooBhai2(textStyle: baseTextTheme.displayMedium),
+      displaySmall: GoogleFonts.balooBhai2(textStyle: baseTextTheme.displaySmall),
+      headlineLarge: GoogleFonts.balooBhai2(textStyle: baseTextTheme.headlineLarge),
+      headlineMedium: GoogleFonts.balooBhai2(textStyle: baseTextTheme.headlineMedium),
+      headlineSmall: GoogleFonts.balooBhai2(textStyle: baseTextTheme.headlineSmall),
+      titleLarge: GoogleFonts.balooBhai2(textStyle: baseTextTheme.titleLarge),
+      titleMedium: GoogleFonts.balooBhai2(textStyle: baseTextTheme.titleMedium),
+      bodyLarge: GoogleFonts.notoSans(textStyle: baseTextTheme.bodyLarge),
+      bodyMedium: GoogleFonts.notoSans(textStyle: baseTextTheme.bodyMedium),
+      bodySmall: GoogleFonts.notoSans(textStyle: baseTextTheme.bodySmall),
     );
 
     return ThemeData(
@@ -97,8 +116,7 @@ class GameCollectionApp extends StatelessWidget {
         ),
       ),
       drawerTheme: DrawerThemeData(
-        backgroundColor:
-            isDark ? AppColors.darkSurface : AppColors.lightSurface,
+        backgroundColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.all(Colors.white),
@@ -113,9 +131,6 @@ class GameCollectionApp extends StatelessWidget {
   }
 }
 
-// ─────────────────────────────────────────────
-//  Design tokens
-// ─────────────────────────────────────────────
 class AppColors {
   AppColors._();
 
@@ -133,11 +148,6 @@ class AppColors {
   static const Color lightCard = Color(0xFFE2E2EC);
 }
 
-// ─────────────────────────────────────────────
-//  Shared widgets
-// ─────────────────────────────────────────────
-
-/// Nút bo tròn dùng chung
 class RoundedButton extends StatelessWidget {
   final String label;
   final Color color;
@@ -187,41 +197,55 @@ class RoundedButton extends StatelessWidget {
   }
 }
 
-/// Avatar chữ cái đầu tên user
 class UserAvatar extends StatelessWidget {
   final String name;
   const UserAvatar({super.key, required this.name});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 38,
-      height: 38,
-      decoration: BoxDecoration(
-        color: const Color(0xFFE0E0E0),
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.2),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
+    final user = FirebaseAuth.instance.currentUser;
+
+    return StreamBuilder<DocumentSnapshot>(
+      stream: user != null
+          ? FirebaseFirestore.instance
+              .collection('users')
+              .doc(user.uid)
+              .snapshots()
+          : null,
+      builder: (context, snapshot) {
+        final emoji = snapshot.data?.get('avatarEmoji') as String?;
+
+        return Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: const Color(0xFFE0E0E0),
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.2),
+                blurRadius: 6,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
-        ],
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        name[0].toUpperCase(),
-        style: const TextStyle(
-          color: AppColors.darkBg,
-          fontWeight: FontWeight.w800,
-          fontSize: 16,
-        ),
-      ),
+          alignment: Alignment.center,
+          child: emoji != null && emoji.isNotEmpty
+              ? Text(emoji, style: const TextStyle(fontSize: 20))
+              : Text(
+                  name.isNotEmpty ? name[0].toUpperCase() : '?',
+                  style: const TextStyle(
+                    color: AppColors.darkBg,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                  ),
+                ),
+        );
+      },
     );
   }
 }
 
-/// Nền gradient — tự đổi theo theme sáng/tối
 class AppGradientBackground extends StatelessWidget {
   final Widget child;
   const AppGradientBackground({super.key, required this.child});

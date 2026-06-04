@@ -112,6 +112,8 @@ class _MinesweeperPageState extends State<MinesweeperPage>
   void initState() {
     super.initState();
     _difficulty = widget.difficulty;
+    // Khởi tạo board rỗng trước để tránh LateInitializationError khi dialog hiện
+    _board = List.generate(_difficulty.rows, (_) => List.generate(_difficulty.cols, (_) => MineCell()));
     _winCtrl = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 600));
     _winAnim = CurvedAnimation(parent: _winCtrl, curve: Curves.elasticOut);
@@ -126,11 +128,9 @@ class _MinesweeperPageState extends State<MinesweeperPage>
     super.dispose();
   }
 
-  // ── Saved game ────────────────────────────────────────────────────────────
   Future<void> _checkSavedGame() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) { _startNewGame(); return; }
-
     try {
       final query = await FirebaseFirestore.instance
           .collection('saved_games')
@@ -139,7 +139,6 @@ class _MinesweeperPageState extends State<MinesweeperPage>
           .orderBy('savedAt', descending: true)
           .limit(1)
           .get();
-
       if (query.docs.isNotEmpty && mounted) {
         final doc = query.docs.first;
         setState(() => _isLoading = false);
@@ -158,7 +157,6 @@ class _MinesweeperPageState extends State<MinesweeperPage>
     final t = data['timeSeconds'] as int? ?? 0;
     final timeStr =
         '${(t ~/ 60).toString().padLeft(2, '0')}:${(t % 60).toString().padLeft(2, '0')}';
-
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -178,18 +176,11 @@ class _MinesweeperPageState extends State<MinesweeperPage>
         ),
         actions: [
           TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              _deleteSavedGame(docId);
-              _startNewGame();
-            },
+            onPressed: () { Navigator.pop(context); _deleteSavedGame(docId); _startNewGame(); },
             child: const Text('Ván mới', style: TextStyle(color: Colors.grey)),
           ),
           ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              _loadSavedGame(docId, data);
-            },
+            onPressed: () { Navigator.pop(context); _loadSavedGame(docId, data); },
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.blue),
             child: const Text('Tiếp tục', style: TextStyle(color: Colors.white)),
           ),
@@ -208,15 +199,15 @@ class _MinesweeperPageState extends State<MinesweeperPage>
     _isWon = false;
     _isPaused = false;
     _isFlagMode = false;
-
-    final boardRaw = data['board'] as List<dynamic>;
-    _board = boardRaw.map((row) {
-      return (row as List<dynamic>)
-          .map((cell) =>
-              MineCell.fromMap(Map<String, dynamic>.from(cell as Map)))
-          .toList();
-    }).toList();
-
+    // Board lưu dạng flat List<Map>, cần reshape lại thành List<List>
+    final boardFlat = (data['board'] as List<dynamic>)
+        .map((cell) => MineCell.fromMap(Map<String, dynamic>.from(cell as Map)))
+        .toList();
+    final cols = _difficulty.cols;
+    _board = List.generate(
+      _difficulty.rows,
+      (r) => boardFlat.sublist(r * cols, r * cols + cols),
+    );
     _winCtrl.reset();
     setState(() => _isLoading = false);
     _startTimer();
@@ -226,10 +217,8 @@ class _MinesweeperPageState extends State<MinesweeperPage>
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
     _timer.cancel();
-
-    final boardData =
-        _board.map((row) => row.map((cell) => cell.toMap()).toList()).toList();
-
+    // Flatten thành List<Map> vì Firestore không hỗ trợ nested arrays
+    final boardData = _board.expand((row) => row.map((cell) => cell.toMap())).toList();
     final gameData = {
       'userId': user.uid,
       'gameId': 'minesweeper',
@@ -239,17 +228,11 @@ class _MinesweeperPageState extends State<MinesweeperPage>
       'board': boardData,
       'savedAt': FieldValue.serverTimestamp(),
     };
-
     try {
       if (_savedGameId != null) {
-        await FirebaseFirestore.instance
-            .collection('saved_games')
-            .doc(_savedGameId)
-            .update(gameData);
+        await FirebaseFirestore.instance.collection('saved_games').doc(_savedGameId).update(gameData);
       } else {
-        final ref = await FirebaseFirestore.instance
-            .collection('saved_games')
-            .add(gameData);
+        final ref = await FirebaseFirestore.instance.collection('saved_games').add(gameData);
         _savedGameId = ref.id;
       }
       if (mounted) _showSnack('Đã lưu tiến độ!');
@@ -262,14 +245,9 @@ class _MinesweeperPageState extends State<MinesweeperPage>
   Future<void> _deleteSavedGame(String? docId) async {
     if (docId == null) return;
     try {
-      await FirebaseFirestore.instance
-          .collection('saved_games')
-          .doc(docId)
-          .delete();
+      await FirebaseFirestore.instance.collection('saved_games').doc(docId).delete();
       _savedGameId = null;
-    } catch (e) {
-      debugPrint('Lỗi xóa saved game: $e');
-    }
+    } catch (e) { debugPrint('Lỗi xóa saved game: $e'); }
   }
 
   Future<void> _saveAndExit() async {
@@ -277,7 +255,6 @@ class _MinesweeperPageState extends State<MinesweeperPage>
     if (mounted) Navigator.pop(context);
   }
 
-  // ── Game logic ────────────────────────────────────────────────────────────
   void _startNewGame() {
     _timer.cancel();
     _isFirstTap = true;
@@ -326,11 +303,8 @@ class _MinesweeperPageState extends State<MinesweeperPage>
     int count = 0;
     for (int dr = -1; dr <= 1; dr++) {
       for (int dc = -1; dc <= 1; dc++) {
-        final r = row + dr;
-        final c = col + dc;
-        if (r >= 0 && r < _rows && c >= 0 && c < _cols && _board[r][c].isMine) {
-          count++;
-        }
+        final r = row + dr; final c = col + dc;
+        if (r >= 0 && r < _rows && c >= 0 && c < _cols && _board[r][c].isMine) count++;
       }
     }
     return count;
@@ -338,23 +312,17 @@ class _MinesweeperPageState extends State<MinesweeperPage>
 
   void _onCellTap(int row, int col) {
     if (_isPaused || _isGameOver || _isWon) return;
-    if (_isFlagMode) {
-      _toggleFlag(row, col);
-    } else {
-      _revealCell(row, col);
-    }
+    if (_isFlagMode) { _toggleFlag(row, col); } else { _revealCell(row, col); }
   }
 
   void _revealCell(int row, int col) {
     final cell = _board[row][col];
     if (cell.isRevealed || cell.isFlagged) return;
-
     if (_isFirstTap) {
       _isFirstTap = false;
       _placeMines(row, col);
       _startTimer();
     }
-
     setState(() {
       if (_board[row][col].isMine) {
         _revealAllMines();
@@ -390,9 +358,7 @@ class _MinesweeperPageState extends State<MinesweeperPage>
   void _revealAllMines() {
     for (int r = 0; r < _rows; r++) {
       for (int c = 0; c < _cols; c++) {
-        if (_board[r][c].isMine) {
-          _board[r][c] = _board[r][c].copyWith(isRevealed: true);
-        }
+        if (_board[r][c].isMine) _board[r][c] = _board[r][c].copyWith(isRevealed: true);
       }
     }
   }
@@ -433,58 +399,35 @@ class _MinesweeperPageState extends State<MinesweeperPage>
     _saveScore();
   }
 
-Future<void> _saveScore() async {
-  final user = FirebaseAuth.instance.currentUser;
-  if (user == null) return;
-  final score = _calcScore();
-  try {
-    await FirebaseFirestore.instance.collection('scores').add({
-      'userId': user.uid,
-      'gameId': 'minesweeper',
-      'score': score,
-      'duration': _timeSeconds,
-      'level': _difficulty.index + 1,
-      'mistakes': 0,
-      'hintsUsed': 0,
-      'createdAt': FieldValue.serverTimestamp(),
-    });
-    await FirebaseFirestore.instance
-        .collection('users')
-        .doc(user.uid)
-        .update({'totalScore': FieldValue.increment(score)});
-
-    final userDoc = await FirebaseFirestore.instance
-        .collection('users')
-        .doc(user.uid)
-        .get();
-    final totalScore = userDoc.data()?['totalScore'] as int? ?? 0;
-
-    // Đếm cờ sai và cờ đúng
-    int wrongFlags = 0;
-    int correctFlags = 0;
-    for (int r = 0; r < _rows; r++) {
-      for (int c = 0; c < _cols; c++) {
-        if (_board[r][c].isFlagged && !_board[r][c].isMine) wrongFlags++;
-        if (_board[r][c].isFlagged && _board[r][c].isMine) correctFlags++;
+  Future<void> _saveScore() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    final score = _calcScore();
+    try {
+      await FirebaseFirestore.instance.collection('scores').add({
+        'userId': user.uid, 'gameId': 'minesweeper', 'score': score,
+        'duration': _timeSeconds, 'level': _difficulty.index + 1,
+        'mistakes': 0, 'hintsUsed': 0, 'createdAt': FieldValue.serverTimestamp(),
+      });
+      await FirebaseFirestore.instance.collection('users').doc(user.uid)
+          .update({'totalScore': FieldValue.increment(score)});
+      final userDoc = await FirebaseFirestore.instance.collection('users').doc(user.uid).get();
+      final totalScore = userDoc.data()?['totalScore'] as int? ?? 0;
+      int wrongFlags = 0, correctFlags = 0;
+      for (int r = 0; r < _rows; r++) {
+        for (int c = 0; c < _cols; c++) {
+          if (_board[r][c].isFlagged && !_board[r][c].isMine) wrongFlags++;
+          if (_board[r][c].isFlagged && _board[r][c].isMine) correctFlags++;
+        }
       }
-    }
-
-    final newAchievements = await AchievementService.checkMinesweeperAchievements(
-      difficulty: _difficulty.index,
-      totalScore: totalScore,
-      flagsPlaced: _totalMines - _flagsLeft,
-      wrongFlags: wrongFlags,
-      clearedAll: true,
-      consecutiveFlags: correctFlags,
-    );
-
-    if (mounted && newAchievements.isNotEmpty) {
-      _showAchievementPopup(newAchievements);
-    }
-  } catch (e) {
-    debugPrint('Lỗi lưu điểm: $e');
+      final newAchievements = await AchievementService.checkMinesweeperAchievements(
+        difficulty: _difficulty.index, totalScore: totalScore,
+        flagsPlaced: _totalMines - _flagsLeft, wrongFlags: wrongFlags,
+        clearedAll: true, consecutiveFlags: correctFlags,
+      );
+      if (mounted && newAchievements.isNotEmpty) _showAchievementPopup(newAchievements);
+    } catch (e) { debugPrint('Lỗi lưu điểm: $e'); }
   }
-}
 
   int _calcScore() {
     final base = switch (_difficulty) {
@@ -503,14 +446,11 @@ Future<void> _saveScore() async {
         title: const Text('🏆 Thành tựu mới!'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
-          children: achievements
-              .map((a) => ListTile(
-                    leading: Text(a.icon, style: const TextStyle(fontSize: 28)),
-                    title: Text(a.title,
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Text(a.description),
-                  ))
-              .toList(),
+          children: achievements.map((a) => ListTile(
+            leading: Text(a.icon, style: const TextStyle(fontSize: 28)),
+            title: Text(a.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(a.description),
+          )).toList(),
         ),
         actions: [
           ElevatedButton(
@@ -535,12 +475,21 @@ Future<void> _saveScore() async {
     );
   }
 
+  void _togglePause() {
+    if (_isGameOver || _isWon) return;
+    setState(() => _isPaused = !_isPaused);
+    // Chỉ restart timer nếu game đã bắt đầu
+    if (!_isPaused && !_isFirstTap) _startTimer();
+  }
+
   void _showExitDialog() {
     if (_isGameOver || _isWon) { Navigator.pop(context); return; }
-    setState(() => _isPaused = true);
+    // Dừng timer nhưng KHÔNG set _isPaused để tránh hiện pause overlay
+    _timer.cancel();
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text('Thoát game?'),
         content: const Text('Bạn muốn lưu tiến độ trước khi thoát không?'),
         actions: [
@@ -559,9 +508,8 @@ Future<void> _saveScore() async {
         ],
       ),
     ).then((_) {
-      if (mounted && !_isGameOver && !_isWon) {
-        setState(() => _isPaused = false);
-        if (!_isFirstTap) _startTimer();
+      if (mounted && !_isGameOver && !_isWon && !_isPaused && !_isFirstTap) {
+        _startTimer();
       }
     });
   }
@@ -570,6 +518,7 @@ Future<void> _saveScore() async {
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text('Ván mới?'),
         content: const Text('Tiến độ hiện tại sẽ bị mất.'),
         actions: [
@@ -591,22 +540,21 @@ Future<void> _saveScore() async {
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text('Chọn độ khó'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
-          children: MineDifficulty.values.map((d) {
-            return ListTile(
-              title: Text(d.label, style: TextStyle(color: d.color)),
-              subtitle: Text('${d.rows}×${d.cols} — ${d.mines} mìn',
-                  style: TextStyle(fontSize: 12, color: d.color.withOpacity(0.7))),
-              trailing: _difficulty == d ? Icon(Icons.check_rounded, color: d.color) : null,
-              onTap: () {
-                Navigator.pop(context);
-                _deleteSavedGame(_savedGameId);
-                setState(() { _difficulty = d; _startNewGame(); });
-              },
-            );
-          }).toList(),
+          children: MineDifficulty.values.map((d) => ListTile(
+            title: Text(d.label, style: TextStyle(color: d.color, fontWeight: FontWeight.w700)),
+            subtitle: Text('${d.rows}×${d.cols} — ${d.mines} mìn',
+                style: TextStyle(fontSize: 12, color: d.color.withOpacity(0.7))),
+            trailing: _difficulty == d ? Icon(Icons.check_rounded, color: d.color) : null,
+            onTap: () {
+              Navigator.pop(context);
+              _deleteSavedGame(_savedGameId);
+              setState(() { _difficulty = d; _startNewGame(); });
+            },
+          )).toList(),
         ),
       ),
     );
@@ -629,48 +577,17 @@ Future<void> _saveScore() async {
               Column(
                 children: [
                   _buildTopBar(isDark),
+                  const SizedBox(height: 4),
                   _buildStatsRow(isDark),
                   if (_isFlagMode) _buildFlagModeBanner(),
-                  const SizedBox(height: 4),
-                  // ── Bảng game tự động tính kích thước ──
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        // Tính kích thước ô tự động fit màn hình
-                        final availW = constraints.maxWidth - 24;
-                        final availH = constraints.maxHeight - 80;
-                        final cellByW = availW / _cols;
-                        final cellByH = availH / _rows;
-                        // Chọn kích thước nhỏ hơn để vừa cả chiều
-                        final cellSize = min(cellByW, cellByH).clamp(18.0, 40.0);
-
-                        return InteractiveViewer(
-                          minScale: 0.8,
-                          maxScale: 3.0,
-                          child: Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: List.generate(
-                                _rows,
-                                (r) => Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: List.generate(
-                                    _cols,
-                                    (c) => _buildCell(r, c, isDark, cellSize),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6),
+                  Expanded(child: _buildBoardArea(isDark)),
+                  const SizedBox(height: 6),
                   _buildActionButtons(isDark),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                 ],
               ),
+              if (_isPaused && !_isGameOver && !_isWon) _buildPauseOverlay(),
               if (_isGameOver) _buildGameOverOverlay(),
               if (_isWon) _buildWinOverlay(),
             ],
@@ -680,12 +597,110 @@ Future<void> _saveScore() async {
     );
   }
 
+  Widget _buildTopBar(bool isDark) {
+    final color = isDark ? Colors.white : AppColors.darkBg;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      child: Row(
+        children: [
+          IconButton(
+            icon: Icon(Icons.arrow_back_ios_new_rounded, color: color, size: 20),
+            onPressed: _showExitDialog,
+          ),
+          Expanded(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text('💣', style: const TextStyle(fontSize: 18)),
+                const SizedBox(width: 8),
+                Text('Dò Mìn',
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      color: color,
+                      letterSpacing: 0.3,
+                    )),
+              ],
+            ),
+          ),
+          // Pause button
+          Container(
+            decoration: BoxDecoration(
+              color: isDark
+                  ? Colors.white.withOpacity(0.08)
+                  : Colors.black.withOpacity(0.06),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: isDark ? Colors.white24 : Colors.black12,
+              ),
+            ),
+            child: IconButton(
+              icon: Icon(
+                _isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                color: color,
+                size: 22,
+              ),
+              onPressed: _togglePause,
+              tooltip: _isPaused ? 'Tiếp tục' : 'Tạm dừng',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatsRow(bool isDark) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        decoration: BoxDecoration(
+          color: isDark
+              ? Colors.white.withOpacity(0.05)
+              : Colors.black.withOpacity(0.04),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isDark ? Colors.white12 : Colors.black12,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            _StatChip(
+              icon: Icons.bar_chart_rounded,
+              label: _difficulty.label,
+              color: _difficulty.color,
+            ),
+            _Divider(),
+            _StatChip(
+              icon: Icons.timer_outlined,
+              label: _formattedTime,
+              color: AppColors.blue,
+            ),
+            _Divider(),
+            _StatChip(
+              icon: Icons.flag_rounded,
+              label: '$_flagsLeft',
+              color: AppColors.accent,
+            ),
+            _Divider(),
+            _StatChip(
+              icon: Icons.grid_on_rounded,
+              label: '${_rows}×${_cols}',
+              color: Colors.amber,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildFlagModeBanner() {
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      margin: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       decoration: BoxDecoration(
-        color: AppColors.accent.withOpacity(0.15),
+        color: AppColors.accent.withOpacity(0.12),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.accent.withOpacity(0.4)),
       ),
@@ -695,57 +710,67 @@ Future<void> _saveScore() async {
           Icon(Icons.flag_rounded, color: AppColors.accent, size: 14),
           const SizedBox(width: 6),
           Text(
-            'Chế độ cắm cờ — Nhấn ô để cắm/bỏ cờ',
-            style: TextStyle(color: AppColors.accent, fontSize: 11, fontWeight: FontWeight.w600),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTopBar(bool isDark) {
-    final color = isDark ? Colors.white : AppColors.darkBg;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      child: Row(
-        children: [
-          IconButton(
-            icon: Icon(Icons.arrow_back_ios_new_rounded, color: color, size: 20),
-            onPressed: _showExitDialog,
-          ),
-          Expanded(
-            child: Text('Dò Mìn',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: color)),
-          ),
-          IconButton(
-            icon: Icon(
-              _isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
-              color: color, size: 22,
+            'Chế độ cắm cờ — Nhấn ô để cắm / bỏ cờ',
+            style: TextStyle(
+              color: AppColors.accent,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
             ),
-            onPressed: () {
-              if (_isFirstTap) return;
-              setState(() => _isPaused = !_isPaused);
-              if (!_isPaused) _startTimer();
-            },
           ),
         ],
       ),
     );
   }
 
-  Widget _buildStatsRow(bool isDark) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          _StatChip(icon: Icons.bar_chart_rounded, label: _difficulty.label, color: _difficulty.color),
-          _StatChip(icon: Icons.timer_outlined, label: _formattedTime, color: AppColors.blue),
-          _StatChip(icon: Icons.flag_rounded, label: '$_flagsLeft', color: AppColors.accent),
-          _StatChip(icon: Icons.grid_on_rounded, label: '${_rows}×${_cols}', color: Colors.amber),
-        ],
-      ),
+  Widget _buildBoardArea(bool isDark) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final availW = constraints.maxWidth - 15;
+        final availH = constraints.maxHeight - 15;
+        final cellByW = (availW - _cols) / _cols;
+        final cellByH = (availH - _rows) / _rows;
+        final cellSize = min(cellByW, cellByH).clamp(16.0, 40.0);
+
+        return InteractiveViewer(
+          minScale: 0.8,
+          maxScale: 3.0,
+          child: Center(
+            child: Container(
+              decoration: BoxDecoration(
+                color: isDark
+                    ? const Color(0xFF12122A).withOpacity(0.8)
+                    : Colors.black.withOpacity(0.06),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: isDark ? Colors.white12 : Colors.black12,
+                  width: 1.5,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(isDark ? 0.4 : 0.12),
+                    blurRadius: 20,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              padding: const EdgeInsets.all(4),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: List.generate(
+                  _rows,
+                  (r) => Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: List.generate(
+                      _cols,
+                      (c) => _buildCell(r, c, isDark, cellSize),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -755,19 +780,36 @@ Future<void> _saveScore() async {
 
     Color bgColor;
     Widget content;
+    List<BoxShadow>? shadow;
 
     if (!cell.isRevealed) {
-      bgColor = _isFlagMode
-          ? (isDark ? const Color(0xFF4A3A5C) : const Color(0xFFD5C0D0))
-          : (isDark ? const Color(0xFF3A3A5C) : const Color(0xFFBDBDBD));
+      if (_isFlagMode) {
+        bgColor = isDark ? const Color(0xFF4A2A4A) : const Color(0xFFD8B0D0);
+      } else {
+        bgColor = isDark ? const Color(0xFF3C3C60) : const Color(0xFFC8C8D8);
+      }
+      shadow = [
+        BoxShadow(
+          color: Colors.black.withOpacity(0.3),
+          blurRadius: 2,
+          offset: const Offset(1, 2),
+        ),
+        BoxShadow(
+          color: Colors.white.withOpacity(isDark ? 0.06 : 0.6),
+          blurRadius: 1,
+          offset: const Offset(-1, -1),
+        ),
+      ];
       content = cell.isFlagged
           ? Text('🚩', style: TextStyle(fontSize: fontSize))
           : const SizedBox.shrink();
     } else if (cell.isMine) {
-      bgColor = AppColors.accent.withOpacity(0.8);
+      bgColor = AppColors.accent.withOpacity(0.85);
       content = Text('💣', style: TextStyle(fontSize: fontSize));
     } else {
-      bgColor = isDark ? const Color(0xFF1E1E30) : const Color(0xFFE0E0E0);
+      bgColor = isDark
+          ? const Color(0xFF1A1A2E)
+          : const Color(0xFFDDDDE8);
       content = cell.adjacentMines > 0
           ? Text(
               '${cell.adjacentMines}',
@@ -789,10 +831,8 @@ Future<void> _saveScore() async {
         margin: const EdgeInsets.all(0.5),
         decoration: BoxDecoration(
           color: bgColor,
-          borderRadius: BorderRadius.circular(3),
-          boxShadow: cell.isRevealed
-              ? null
-              : [BoxShadow(color: Colors.black.withOpacity(0.2), blurRadius: 2, offset: const Offset(1, 1))],
+          borderRadius: BorderRadius.circular(4),
+          boxShadow: shadow,
         ),
         child: Center(child: content),
       ),
@@ -806,44 +846,56 @@ Future<void> _saveScore() async {
         4 => Colors.purple,
         5 => Colors.red,
         6 => Colors.teal,
-        7 => Colors.black,
+        7 => Colors.black87,
         _ => Colors.grey,
       };
 
   Widget _buildActionButtons(bool isDark) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14),
       child: Row(
         children: [
+          // Flag mode toggle — wider
           Expanded(
+            flex: 3,
             child: GestureDetector(
               onTap: () => setState(() => _isFlagMode = !_isFlagMode),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
-                padding: const EdgeInsets.symmetric(vertical: 8),
+                padding: const EdgeInsets.symmetric(vertical: 10),
                 decoration: BoxDecoration(
-                  color: _isFlagMode
-                      ? AppColors.accent.withOpacity(0.25)
-                      : AppColors.accent.withOpacity(0.08),
-                  borderRadius: BorderRadius.circular(12),
+                  gradient: _isFlagMode
+                      ? LinearGradient(
+                          colors: [
+                            AppColors.accent.withOpacity(0.4),
+                            AppColors.accent.withOpacity(0.2),
+                          ],
+                        )
+                      : null,
+                  color: _isFlagMode ? null : AppColors.accent.withOpacity(0.08),
+                  borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: _isFlagMode ? AppColors.accent : AppColors.accent.withOpacity(0.3),
-                    width: _isFlagMode ? 2 : 1,
+                    color: _isFlagMode
+                        ? AppColors.accent
+                        : AppColors.accent.withOpacity(0.3),
+                    width: _isFlagMode ? 1.5 : 1,
                   ),
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(
                       _isFlagMode ? Icons.flag_rounded : Icons.flag_outlined,
-                      color: AppColors.accent, size: 18,
+                      color: AppColors.accent,
+                      size: 18,
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(width: 6),
                     Text(
-                      _isFlagMode ? 'Bỏ mode' : 'Cắm cờ',
+                      _isFlagMode ? 'Bỏ cờ' : 'Cắm cờ',
                       style: TextStyle(
-                        fontSize: 10, color: AppColors.accent,
-                        fontWeight: _isFlagMode ? FontWeight.w800 : FontWeight.w600,
+                        fontSize: 12,
+                        color: AppColors.accent,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ],
@@ -852,23 +904,113 @@ Future<void> _saveScore() async {
             ),
           ),
           const SizedBox(width: 8),
-          Expanded(child: _ActionButton(
-            icon: Icons.save_rounded, label: 'Lưu & Thoát',
-            color: AppColors.green, isDark: isDark,
-            onTap: (_isGameOver || _isWon) ? null : _saveAndExit,
-          )),
+          Expanded(
+            flex: 2,
+            child: _ActionButton(
+              icon: Icons.save_rounded,
+              label: 'Lưu',
+              color: AppColors.green,
+              isDark: isDark,
+              onTap: (_isGameOver || _isWon) ? null : _saveAndExit,
+            ),
+          ),
           const SizedBox(width: 8),
-          Expanded(child: _ActionButton(
-            icon: Icons.refresh_rounded, label: 'Ván mới',
-            color: AppColors.blue, isDark: isDark,
-            onTap: _showNewGameDialog,
-          )),
+          Expanded(
+            flex: 2,
+            child: _ActionButton(
+              icon: Icons.refresh_rounded,
+              label: 'Mới',
+              color: AppColors.blue,
+              isDark: isDark,
+              onTap: _showNewGameDialog,
+            ),
+          ),
           const SizedBox(width: 8),
-          Expanded(child: _ActionButton(
-            icon: Icons.tune_rounded, label: 'Độ khó',
-            color: _difficulty.color, isDark: isDark,
-            onTap: _showDifficultyDialog,
-          )),
+          Expanded(
+            flex: 2,
+            child: _ActionButton(
+              icon: Icons.tune_rounded,
+              label: 'Độ khó',
+              color: _difficulty.color,
+              isDark: isDark,
+              onTap: _showDifficultyDialog,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── Pause overlay ──────────────────────────────────────────────────────────
+  Widget _buildPauseOverlay() {
+    return _Overlay(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('⏸️', style: TextStyle(fontSize: 52)),
+          const SizedBox(height: 12),
+          const Text(
+            'Tạm dừng',
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Game đang chờ bạn...',
+            style: TextStyle(color: Colors.white54, fontSize: 14),
+          ),
+          const SizedBox(height: 28),
+          // Stats mini
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.06),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.white12),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _MiniStat(icon: '⏱️', value: _formattedTime, label: 'Thời gian'),
+                const SizedBox(width: 24),
+                _MiniStat(icon: '🚩', value: '$_flagsLeft', label: 'Cờ còn'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              ElevatedButton.icon(
+                onPressed: _togglePause,
+                icon: const Icon(Icons.play_arrow_rounded),
+                label: const Text('Tiếp tục'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.green,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(30)),
+                ),
+              ),
+              const SizedBox(width: 12),
+              ElevatedButton.icon(
+                onPressed: _showExitDialog,
+                icon: const Icon(Icons.save_rounded),
+                label: const Text('Lưu & Thoát'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.white24,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(30)),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -881,9 +1023,20 @@ Future<void> _saveScore() async {
         children: [
           const Text('💣', style: TextStyle(fontSize: 56)),
           const SizedBox(height: 12),
-          const Text('Bùm!', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: Colors.white)),
+          const Text('Bùm!',
+              style: TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w800,
+                color: Colors.white,
+              )),
+          const SizedBox(height: 6),
+          const Text('Bạn đã đạp phải mìn!',
+              style: TextStyle(color: Colors.white60, fontSize: 14)),
           const SizedBox(height: 8),
-          const Text('Bạn đã đạp phải mìn!', style: TextStyle(color: Colors.white70, fontSize: 14)),
+          Text(
+            'Thời gian: $_formattedTime',
+            style: const TextStyle(color: Colors.white38, fontSize: 13),
+          ),
           const SizedBox(height: 28),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -893,8 +1046,10 @@ Future<void> _saveScore() async {
                 icon: const Icon(Icons.refresh_rounded),
                 label: const Text('Chơi lại'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.blue, foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+                  backgroundColor: AppColors.blue,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(30)),
                 ),
               ),
               const SizedBox(width: 12),
@@ -903,8 +1058,10 @@ Future<void> _saveScore() async {
                 icon: const Icon(Icons.home_rounded),
                 label: const Text('Thoát'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.white24, foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+                  backgroundColor: Colors.white24,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(30)),
                 ),
               ),
             ],
@@ -924,7 +1081,12 @@ Future<void> _saveScore() async {
           children: [
             const Text('🎉', style: TextStyle(fontSize: 56)),
             const SizedBox(height: 12),
-            const Text('Xuất sắc!', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: Colors.white)),
+            const Text('Xuất sắc!',
+                style: TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                )),
             const SizedBox(height: 16),
             _ScoreRow(label: 'Thời gian', value: _formattedTime),
             _ScoreRow(label: 'Độ khó', value: _difficulty.label),
@@ -938,8 +1100,10 @@ Future<void> _saveScore() async {
                   icon: const Icon(Icons.refresh_rounded),
                   label: const Text('Chơi lại'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.green, foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+                    backgroundColor: AppColors.green,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(30)),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -948,8 +1112,10 @@ Future<void> _saveScore() async {
                   icon: const Icon(Icons.home_rounded),
                   label: const Text('Thoát'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white24, foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+                    backgroundColor: Colors.white24,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(30)),
                   ),
                 ),
               ],
@@ -990,21 +1156,31 @@ class _StatChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 16, color: color),
+        const SizedBox(height: 3),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: color,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Divider extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.12),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withOpacity(0.3)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: color),
-          const SizedBox(width: 4),
-          Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
-        ],
-      ),
+      width: 1,
+      height: 28,
+      color: Colors.white.withOpacity(0.08),
     );
   }
 }
@@ -1015,32 +1191,70 @@ class _ActionButton extends StatelessWidget {
   final Color color;
   final bool isDark;
   final VoidCallback? onTap;
-  const _ActionButton({required this.icon, required this.label, required this.color, required this.isDark, this.onTap});
+  const _ActionButton({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.isDark,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
       child: AnimatedOpacity(
-        opacity: onTap == null ? 0.4 : 1.0,
+        opacity: onTap == null ? 0.35 : 1.0,
         duration: const Duration(milliseconds: 200),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
-            color: color.withOpacity(0.12),
-            borderRadius: BorderRadius.circular(12),
+            color: color.withOpacity(0.10),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(color: color.withOpacity(0.3)),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(icon, color: color, size: 18),
-              const SizedBox(height: 2),
-              Text(label, style: TextStyle(fontSize: 10, color: color, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 10,
+                  color: color,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _MiniStat extends StatelessWidget {
+  final String icon;
+  final String value;
+  final String label;
+  const _MiniStat({required this.icon, required this.value, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Text(icon, style: const TextStyle(fontSize: 20)),
+        const SizedBox(height: 4),
+        Text(value,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+            )),
+        Text(label,
+            style: const TextStyle(color: Colors.white38, fontSize: 11)),
+      ],
     );
   }
 }
@@ -1052,15 +1266,22 @@ class _Overlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: Colors.black.withOpacity(0.75),
+      color: Colors.black.withOpacity(0.78),
       child: Center(
         child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 32),
+          margin: const EdgeInsets.symmetric(horizontal: 28),
           padding: const EdgeInsets.all(28),
           decoration: BoxDecoration(
-            color: const Color(0xFF1E1E30),
+            color: const Color(0xFF1A1A2E),
             borderRadius: BorderRadius.circular(24),
             border: Border.all(color: Colors.white12),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.5),
+                blurRadius: 30,
+                offset: const Offset(0, 10),
+              ),
+            ],
           ),
           child: child,
         ),
@@ -1082,12 +1303,17 @@ class _ScoreRow extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: TextStyle(color: Colors.white60, fontSize: highlight ? 16 : 14)),
-          Text(value, style: TextStyle(
-            color: highlight ? Colors.amber : Colors.white,
-            fontSize: highlight ? 22 : 14,
-            fontWeight: highlight ? FontWeight.w800 : FontWeight.w500,
-          )),
+          Text(label,
+              style: TextStyle(
+                color: Colors.white60,
+                fontSize: highlight ? 16 : 14,
+              )),
+          Text(value,
+              style: TextStyle(
+                color: highlight ? Colors.amber : Colors.white,
+                fontSize: highlight ? 24 : 14,
+                fontWeight: highlight ? FontWeight.w800 : FontWeight.w500,
+              )),
         ],
       ),
     );
